@@ -34,7 +34,7 @@ func GetPluginDeps(backstage api.Backstage, plugins DynamicPlugins, scheme *runt
 		return nil, fmt.Errorf("failed to get plugin dependencies: %w", err)
 	}
 
-	//get refs from enabled
+	// get refs from enabled
 	var refs []string
 	for _, dep := range pdeps {
 		if dep.Ref != "" {

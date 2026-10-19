@@ -60,9 +60,9 @@ var _ = When("create default rhdh", func() {
 			g.Expect(err).ShouldNot(HaveOccurred())
 
 			// no intelligent-assistant
-			//g.Expect(deploy.PodSpec().InitContainers).To(HaveLen(1))
+			// g.Expect(deploy.PodSpec().InitContainers).To(HaveLen(1))
 			// with intelligent-assistant
-			//g.Expect(deploy.PodSpec().InitContainers).To(HaveLen(2))
+			// g.Expect(deploy.PodSpec().InitContainers).To(HaveLen(2))
 
 			if !model.IsOperatorDPProcessing() {
 
@@ -125,13 +125,13 @@ var _ = When("create default rhdh", func() {
 			}
 
 			// no default intelligent-assistant
-			//g.Expect(deploy.PodSpec().Volumes).To(HaveLen(8))
-			//g.Expect(deploy.PodSpec().Containers).To(HaveLen(1))
+			// g.Expect(deploy.PodSpec().Volumes).To(HaveLen(8))
+			// g.Expect(deploy.PodSpec().Containers).To(HaveLen(1))
 
 			// including default intelligent-assistant flavour
 			// TODO restore it
-			//g.Expect(deploy.PodSpec().Volumes).To(HaveLen(13))
-			//g.Expect(deploy.PodSpec().Containers).To(HaveLen(7))
+			// g.Expect(deploy.PodSpec().Volumes).To(HaveLen(13))
+			// g.Expect(deploy.PodSpec().Containers).To(HaveLen(7))
 
 			mainContainerExpectedVolumeMounts := []corev1.VolumeMount{
 				{
@@ -251,7 +251,7 @@ var _ = When("create default rhdh", func() {
 		Eventually(func(g Gomega) {
 			By("getting the Pod ")
 			deploy, err := backstageDeployment(ctx, k8sClient, ns, backstageName)
-			//bpod, err := getBackstagePod(ctx, k8sClient, ns, backstageName)
+			// bpod, err := getBackstagePod(ctx, k8sClient, ns, backstageName)
 			g.Expect(err).To(Not(HaveOccurred()))
 
 			var bsvolume *corev1.Volume

@@ -262,6 +262,6 @@ func TestReplaceSecretFiles(t *testing.T) {
 
 	// secret1 is replacing secret from default
 	assert.Equal(t, 1, len(deployment.container().VolumeMounts))
-	//assert.Equal(t, DefaultMountDir+"/dynamic-plugins321.yaml", deployment.container().VolumeMounts[0].MountPath)
+	// assert.Equal(t, DefaultMountDir+"/dynamic-plugins321.yaml", deployment.container().VolumeMounts[0].MountPath)
 
 }

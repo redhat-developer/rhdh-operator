@@ -66,7 +66,7 @@ func TestSpecifiedRoute(t *testing.T) {
 				Route: &api.Route{
 					Enabled: ptr.To(true),
 					Host:    "TestSpecifiedRoute",
-					//TLS:     nil,
+					// TLS:     nil,
 				},
 			},
 		},
@@ -112,7 +112,7 @@ func TestDisabledRoute(t *testing.T) {
 				Route: &api.Route{
 					Enabled: ptr.To(false),
 					Host:    "TestSpecifiedRoute",
-					//TLS:     nil,
+					// TLS:     nil,
 				},
 			},
 		},
@@ -141,8 +141,8 @@ func TestExcludedRoute(t *testing.T) {
 			Name:      "TestSpecifiedRoute",
 			Namespace: "ns123",
 		},
-		//Spec: api.BackstageSpec{ //	//Application: &api.Application{},
-		//},
+		// Spec: api.BackstageSpec{ //	//Application: &api.Application{},
+		// },
 	}
 
 	// With def route config - create default route
@@ -444,7 +444,7 @@ organization:
 					assert.Equal(t, expected, v["backend"].(map[string]any)["cors"].(map[string]any)["origin"].(string))
 				}
 
-				//The other fields defined in the default app-config should still be present
+				// The other fields defined in the default app-config should still be present
 				assert.Equal(t, "My Awesome App",
 					res["my-default-app-config-1.yaml"]["app"].(map[string]any)["title"].(string))
 				assert.NotNil(t, res["my-default-app-config-1.yaml"]["plugin1"].(map[string]any))

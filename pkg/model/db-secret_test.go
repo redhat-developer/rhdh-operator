@@ -58,7 +58,7 @@ func TestDefaultWithGeneratedSecrets(t *testing.T) {
 
 	assert.NoError(t, err)
 	assert.Equal(t, fmt.Sprintf("backstage-psql-secret-%s", bs.Name), model.GetRuntimeObject(DbSecretKey).(*DbSecret).secret.Name)
-	//should be generated
+	// should be generated
 	//	assert.NotEmpty(t, model.GetRuntimeObject(DbSecretKey).(*DbSecret).secret.StringData["POSTGRES_USER"])
 	//	assert.NotEmpty(t, model.GetRuntimeObject(DbSecretKey).(*DbSecret).secret.StringData["POSTGRES_PASSWORD"])
 

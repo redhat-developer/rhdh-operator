@@ -27,7 +27,7 @@ import (
 var appConfig = "app-config1"
 var secretEnv = "secret-env1"
 
-//var secretFile = "secret1"
+// var secretFile = "secret1"
 
 var bsSpec = api.BackstageSpec{
 	Application: &api.Application{
@@ -71,8 +71,8 @@ var _ = When("create backstage with external configuration", func() {
 			Skip("Skipped for not real controller")
 		}
 
-		//appConfig1 := "app-config1"
-		//secretEnv1 := "secret-env1"
+		// appConfig1 := "app-config1"
+		// secretEnv1 := "secret-env1"
 
 		backstageName := generateRandName("")
 
@@ -95,9 +95,9 @@ organization:
 			Skip("Skipped for not real cluster")
 		}
 
-		//if !useExistingController {
+		// if !useExistingController {
 		//	Skip("Skipped for not real controller")
-		//}
+		// }
 
 		appConfig1 := "app-config1"
 		secretFile1 := "secret1"
@@ -188,8 +188,8 @@ organization:
 			Skip("Skipped for not real controller")
 		}
 
-		//appConfig1 := "app-config1"
-		//secretEnv1 := "secret-env1"
+		// appConfig1 := "app-config1"
+		// secretEnv1 := "secret-env1"
 
 		backstageName := generateRandName("")
 

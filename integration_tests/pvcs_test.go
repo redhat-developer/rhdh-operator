@@ -121,7 +121,7 @@ var _ = When("create backstage PVCs configured", func() {
 			Skip("Skipped for not real cluster")
 		}
 
-		//Precreate StorageClass
+		// Precreate StorageClass
 		sc := storagev1.StorageClass{
 			ObjectMeta: metav1.ObjectMeta{
 				Name: scName,
@@ -156,7 +156,7 @@ var _ = When("create backstage PVCs configured", func() {
 		err = k8sClient.Create(ctx, &pv)
 		Expect(err).ShouldNot(HaveOccurred())
 
-		//Add PVC to Backstage CR configuration
+		// Add PVC to Backstage CR configuration
 		pvcCm := generateConfigMap(ctx, k8sClient, "pvc-conf", ns,
 			map[string]string{"pvcs.yaml": readTestYamlFile("raw-pvcs2.yaml")}, nil, nil)
 
@@ -182,7 +182,7 @@ var _ = When("create backstage PVCs configured", func() {
 			depl, err := backstageDeployment(ctx, k8sClient, ns, backstageName)
 			g.Expect(err).ShouldNot(HaveOccurred())
 			path := "/mnt/rhdh-vol1"
-			//filepath.Join(model.DefaultMountDir, utils.ToRFC1123Label(model.DefaultMultiObjectName("pvcs", backstageName, "myclaim1")))
+			// filepath.Join(model.DefaultMountDir, utils.ToRFC1123Label(model.DefaultMultiObjectName("pvcs", backstageName, "myclaim1")))
 			g.Expect(path).To(BeMountedToContainer(backstageContainer(*depl.PodSpec())))
 			g.Expect(utils.ToRFC1123Label(model.DefaultMultiObjectName("pvcs", backstageName, "myclaim1"))).
 				To(BeAddedAsVolumeToPodSpec(*depl.PodSpec()))

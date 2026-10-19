@@ -75,14 +75,14 @@ var _ = When("create default backstage", func() {
 			g.Expect(or[0].Name).To(Equal(backstageName))
 
 			// Passed but commented out as is configuration specific (name: "default-appconfig")
-			//By("creating default app-config")
-			//defAppConfigName := model.DefaultMultiObjectName("appconfig", backstageName, "default-appconfig")
-			//appConfig := &corev1.ConfigMap{}
-			//err = k8sClient.Get(ctx, types.NamespacedName{Namespace: ns, Name: defAppConfigName}, appConfig)
-			//g.Expect(err).ShouldNot(HaveOccurred())
+			// By("creating default app-config")
+			// defAppConfigName := model.DefaultMultiObjectName("appconfig", backstageName, "default-appconfig")
+			// appConfig := &corev1.ConfigMap{}
+			// err = k8sClient.Get(ctx, types.NamespacedName{Namespace: ns, Name: defAppConfigName}, appConfig)
+			// g.Expect(err).ShouldNot(HaveOccurred())
 			//
-			//By("mounting Volume defined in default app-config")
-			//g.Expect(utils.GenerateVolumeNameFromCmOrSecret(defAppConfigName)).
+			// By("mounting Volume defined in default app-config")
+			// g.Expect(utils.GenerateVolumeNameFromCmOrSecret(defAppConfigName)).
 			//	To(BeAddedAsVolumeToPodSpec(*deploy.PodSpec()))
 
 		}, time.Minute, time.Second).Should(Succeed())

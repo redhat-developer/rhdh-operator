@@ -62,7 +62,7 @@ func TestOverrideDbImage(t *testing.T) {
 }
 
 // test bs.Spec.Application.ImagePullSecrets shared with StatefulSet
-//func TestImagePullSecretSpec(t *testing.T) {
+// func TestImagePullSecretSpec(t *testing.T) {
 //	//bs := *dbStatefulSetBackstage.DeepCopy()
 //	//bs.Spec.Application.ImagePullSecrets = []string{"my-secret1", "my-secret2"}
 //	//
@@ -88,14 +88,14 @@ func TestOverrideDbImage(t *testing.T) {
 //	}
 //
 //	// empty list of image pull secrets
-//	//bs = *dbStatefulSetBackstage.DeepCopy()
-//	//bs.Spec.Application.ImagePullSecrets = []string{}
+//	// bs = *dbStatefulSetBackstage.DeepCopy()
+//	// bs.Spec.Application.ImagePullSecrets = []string{}
 //	//
-//	//testObj = createBackstageTest(bs).withDefaultConfig(true).
+//	// testObj = createBackstageTest(bs).withDefaultConfig(true).
 //	//	addToDefaultConfig("db-statefulset.yaml", "ips-db-statefulset.yaml")
 //	//
-//	//model, err = InitObjects(context.TODO(), bs, testObj.externalConfig, platform.OpenShift, testObj.scheme)
-//	//if assert.NoError(t, err) {
+//	// model, err = InitObjects(context.TODO(), bs, testObj.externalConfig, platform.OpenShift, testObj.scheme)
+//	// if assert.NoError(t, err) {
 //	//	assert.Equal(t, 0, len(model.localDbStatefulSet.statefulSet.Spec.Template.Spec.ImagePullSecrets))
-//	//}
-//}
+//	// }
+// }

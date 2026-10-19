@@ -142,7 +142,7 @@ func (b *BackstageDeployment) addToModel(model *BackstageModel, backstage api.Ba
 // implementation of RuntimeObject interface
 func (b *BackstageDeployment) updateAndValidate(backstage api.Backstage, _ *runtime.Scheme) error {
 
-	//DbSecret
+	// DbSecret
 	var err error
 	if backstage.Spec.IsAuthSecretSpecified() {
 		err = b.addEnvVarsFrom(containersFilter{}, SecretObjectKind, backstage.Spec.Database.AuthSecretName, "")

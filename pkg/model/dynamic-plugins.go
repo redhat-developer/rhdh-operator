@@ -19,16 +19,16 @@ import (
 	corev1 "k8s.io/api/core/v1"
 )
 
-//it relies on implementation where dynamic-plugin initContainer
-//uses specified ConfigMap for producing app-config with dynamic-plugins
-//For this implementation:
-//- backstage contaier and dynamic-plugin initContainer must share a volume
+// it relies on implementation where dynamic-plugin initContainer
+// uses specified ConfigMap for producing app-config with dynamic-plugins
+// For this implementation:
+// - backstage contaier and dynamic-plugin initContainer must share a volume
 //  where initContainer writes and backstage container reads produced app-config
-//- app-config path should be set as a --config parameter of backstage container
-//in the deployment manifest
+// - app-config path should be set as a --config parameter of backstage container
+// in the deployment manifest
 
-//it creates a volume with dynamic-plugins ConfigMap (there should be a key named "dynamic-plugins.yaml")
-//and mount it to the dynamic-plugin initContainer's WorkingDir (what if not specified?)
+// it creates a volume with dynamic-plugins ConfigMap (there should be a key named "dynamic-plugins.yaml")
+// and mount it to the dynamic-plugin initContainer's WorkingDir (what if not specified?)
 
 const dynamicPluginInitContainerName = "install-dynamic-plugins"
 const DynamicPluginsFile = "dynamic-plugins.yaml"
@@ -260,7 +260,7 @@ func (p DynaPlugin) IsDisabled() bool {
 
 // Dependencies returns a list of plugin dependencies
 func (p *DynamicPlugins) Dependencies() ([]PluginDependency, error) {
-	//ps := p.dynaPlugins
+	// ps := p.dynaPlugins
 	ps, err := GetPluginsData(p.ConfigMap)
 	if err != nil {
 		return nil, err

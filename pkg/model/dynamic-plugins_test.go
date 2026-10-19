@@ -45,7 +45,7 @@ func TestDynamicPluginsValidationFailed(t *testing.T) {
 
 	_, err := InitObjects(context.TODO(), *bs, testObj.externalConfig, platform.Default, testObj.scheme)
 
-	//"failed object validation, reason: failed to find initContainer named install-dynamic-plugins")
+	// "failed object validation, reason: failed to find initContainer named install-dynamic-plugins")
 	assert.Error(t, err)
 
 }
@@ -67,7 +67,7 @@ func TestDynamicPluginsInvalidKeyName(t *testing.T) {
 	_, err := InitObjects(context.TODO(), *bs, testObj.externalConfig, platform.Default, testObj.scheme)
 
 	assert.Error(t, err)
-	//assert.Contains(t, err.Error(), "expects exactly one Data key named 'dynamic-plugins.yaml'")
+	// assert.Contains(t, err.Error(), "expects exactly one Data key named 'dynamic-plugins.yaml'")
 	assert.Contains(t, err.Error(), "dynamic plugin configMap expects 'dynamic-plugins.yaml' Data key")
 
 }
@@ -85,18 +85,18 @@ func TestDefaultDynamicPlugins(t *testing.T) {
 
 	assert.NoError(t, err)
 	assert.NotNil(t, model.GetRuntimeObject(DeploymentKey).(*BackstageDeployment))
-	//dynamic-plugins-root
-	//dynamic-plugins-npmrc
-	//dynamic-plugins-auth
-	//vol-default-dynamic-plugins
+	// dynamic-plugins-root
+	// dynamic-plugins-npmrc
+	// dynamic-plugins-auth
+	// vol-default-dynamic-plugins
 	assert.Equal(t, 4, len(model.GetRuntimeObject(DeploymentKey).(*BackstageDeployment).podSpec().Volumes))
 
 	ic := initContainer(model)
 	assert.NotNil(t, ic)
-	//dynamic-plugins-root
-	//dynamic-plugins-npmrc
-	//dynamic-plugins-auth
-	//vol-default-dynamic-plugins
+	// dynamic-plugins-root
+	// dynamic-plugins-npmrc
+	// dynamic-plugins-auth
+	// vol-default-dynamic-plugins
 	assert.Equal(t, 4, len(ic.VolumeMounts))
 
 	deps, err := model.GetRuntimeObject(DynamicPluginsKey).(*DynamicPlugins).Dependencies()
@@ -126,10 +126,10 @@ func TestDefaultAndSpecifiedDynamicPlugins(t *testing.T) {
 
 	ic := initContainer(model)
 	assert.NotNil(t, ic)
-	//dynamic-plugins-root
-	//dynamic-plugins-npmrc
-	//dynamic-plugins-auth
-	//vol-dplugin
+	// dynamic-plugins-root
+	// dynamic-plugins-npmrc
+	// dynamic-plugins-auth
+	// vol-dplugin
 	assert.Equal(t, 4, len(ic.VolumeMounts))
 	assert.Equal(t, utils.GenerateVolumeNameFromCmOrSecret(DynamicPluginsDefaultName(bs.Name)), ic.VolumeMounts[3].Name)
 
@@ -158,10 +158,10 @@ func TestSpecifiedOnlyDynamicPlugins(t *testing.T) {
 
 	ic := initContainer(model)
 	assert.NotNil(t, ic)
-	//dynamic-plugins-root
-	//dynamic-plugins-npmrc
-	//dynamic-plugins-auth
-	//backstage-dynamic-plugins-{name} (operator-managed ConfigMap with user's data)
+	// dynamic-plugins-root
+	// dynamic-plugins-npmrc
+	// dynamic-plugins-auth
+	// backstage-dynamic-plugins-{name} (operator-managed ConfigMap with user's data)
 	assert.Equal(t, 4, len(ic.VolumeMounts))
 	assert.Equal(t, utils.GenerateVolumeNameFromCmOrSecret(DynamicPluginsDefaultName(bs.Name)), ic.VolumeMounts[3].Name)
 
@@ -173,7 +173,7 @@ func TestSpecifiedOnlyDynamicPlugins(t *testing.T) {
 func TestDynamicPluginsFailOnArbitraryDepl(t *testing.T) {
 
 	bs := testDynamicPluginsBackstage.DeepCopy()
-	//bs.Spec.Application.DynamicPluginsConfigMapName = "dplugin"
+	// bs.Spec.Application.DynamicPluginsConfigMapName = "dplugin"
 
 	testObj := createBackstageTest(*bs).withDefaultConfig(true).
 		addToDefaultConfig("dynamic-plugins.yaml", "raw-dynamic-plugins.yaml")
@@ -336,13 +336,13 @@ plugins:
       - ref: "dependency-4"
 `
 
-	//dpWithDeps := &DynamicPlugins{
+	// dpWithDeps := &DynamicPlugins{
 	//	ConfigMap: &corev1.ConfigMap{
 	//		Data: map[string]string{
 	//			DynamicPluginsFile: yamlDataWithDeps,
 	//		},
-	//	},
-	//}
+	//	 },
+	// }
 
 	dpCM := corev1.ConfigMap{
 		Data: map[string]string{

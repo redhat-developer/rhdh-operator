@@ -121,7 +121,7 @@ func (b *DbStatefulSet) podSpec() *corev1.PodSpec {
 }
 
 func (b *DbStatefulSet) setDbSecretEnvVar(container *corev1.Container, secretName string) {
-	//AddEnvVarsFrom(container, SecretObjectKind, secretName, "")
+	// AddEnvVarsFrom(container, SecretObjectKind, secretName, "")
 	envFromSrc := corev1.EnvFromSource{}
 	envFromSrc.SecretRef = &corev1.SecretEnvSource{
 		LocalObjectReference: corev1.LocalObjectReference{Name: secretName}}

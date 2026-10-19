@@ -18,14 +18,14 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-//func TestIfEmptyObjectsContainTypeinfo(t *testing.T) {
+// func TestIfEmptyObjectsContainTypeinfo(t *testing.T) {
 //	for _, cfg := range runtimeConfig {
 //		cfg.ObjectFactory.newBackstageObject()
 //		//assert.NotNil(t, Obj.EmptyObject())
 //		// TODO uncomment when Kind is available
 //		//assert.NotEmpty(t, Obj.EmptyObject().GetObjectKind().GroupVersionKind().Kind)
 //	}
-//}
+// }
 
 // NOTE: to make it work locally env var LOCALBIN should point to the directory where default-config folder located
 func TestInitDefaultDeploy(t *testing.T) {

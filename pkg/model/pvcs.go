@@ -117,7 +117,7 @@ func addPvc(bsd *BackstageDeployment, pvcName, mountPath, subPath string, filter
 		return fmt.Errorf("failed to mount files for pvc %s: %w", pvcName, err)
 	}
 	for _, c := range affectedContainers {
-		//update := bsd.containerByName(c)
+		// update := bsd.containerByName(c)
 		c.VolumeMounts = append(c.VolumeMounts,
 			corev1.VolumeMount{Name: volName, MountPath: mountPath, SubPath: subPath})
 	}

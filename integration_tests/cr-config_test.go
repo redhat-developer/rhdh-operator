@@ -137,16 +137,16 @@ spec:
 
 			By("checking if app-config volumes are mounted to the Backstage container")
 			g.Expect("/my/mount/path/key11").To(BeMountedToContainer(backstageContainer))
-			//g.Expect("/my/mount/path/key12").To(BeMountedToContainer(backstageContainer))
+			// g.Expect("/my/mount/path/key12").To(BeMountedToContainer(backstageContainer))
 			g.Expect("/my/mount/path/key21").To(BeMountedToContainer(backstageContainer))
-			//g.Expect("/my/mount/path/key22").NotTo(BeMountedToContainer(backstageContainer))
+			// g.Expect("/my/mount/path/key22").NotTo(BeMountedToContainer(backstageContainer))
 			g.Expect("/my/mount/path/key.31").To(BeMountedToContainer(backstageContainer))
 
 			By("checking if app-config args are added to the Backstage container")
 			g.Expect("/my/mount/path/key11").To(BeAddedAsArgToContainer(backstageContainer))
-			//g.Expect("/my/mount/path/key12").To(BeAddedAsArgToContainer(backstageContainer))
+			// g.Expect("/my/mount/path/key12").To(BeAddedAsArgToContainer(backstageContainer))
 			g.Expect("/my/mount/path/key21").To(BeAddedAsArgToContainer(backstageContainer))
-			//g.Expect("/my/mount/path/key22").NotTo(BeAddedAsArgToContainer(backstageContainer))
+			// g.Expect("/my/mount/path/key22").NotTo(BeAddedAsArgToContainer(backstageContainer))
 			g.Expect("/my/mount/path/key.31").To(BeAddedAsArgToContainer(backstageContainer))
 
 			By("checking if extra-cm-file volumes are added to PodSpec")

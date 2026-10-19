@@ -54,8 +54,8 @@ var _ = When("create default backstage", func() {
 		{
 			name: "route with subdomain",
 			desiredRoute: api.Route{
-				//Host:      "localhost",
-				//Enabled:   ptr.To(true),
+				// Host:      "localhost",
+				// Enabled:   ptr.To(true),
 				Subdomain: "test",
 			},
 			expectedBaseUrlMatcher: func() any {
