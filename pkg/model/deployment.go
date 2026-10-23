@@ -201,8 +201,8 @@ func (b *BackstageDeployment) containerByName(name string) *corev1.Container {
 }
 
 func (b *BackstageDeployment) allContainers() []string {
-	containers := []string{}
 	spec := b.podSpec()
+	containers := make([]string, 0, len(spec.Containers)+len(spec.InitContainers))
 	for _, c := range spec.Containers {
 		containers = append(containers, c.Name)
 	}
