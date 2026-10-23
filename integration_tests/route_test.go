@@ -73,7 +73,6 @@ var _ = When("create default backstage", func() {
 			},
 		},
 	} {
-		tt := tt
 		It("creates Backstage object (on Openshift) - "+tt.name, func() {
 
 			if !currentPlatform.IsOpenshift() {
