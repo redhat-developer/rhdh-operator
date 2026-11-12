@@ -136,13 +136,15 @@ organization:
 			g.Expect(err).ShouldNot(HaveOccurred())
 
 			podList := &corev1.PodList{}
-			err = k8sClient.List(ctx, podList, client.InNamespace(ns), client.MatchingLabels{model.BackstageAppLabel: utils.BackstageAppLabelValue(backstageName)})
+			err = k8sClient.List(ctx, podList, client.InNamespace(ns), 
+				client.MatchingLabels{model.BackstageAppLabel: utils.BackstageAppLabelValue(backstageName)})
 			g.Expect(err).ShouldNot(HaveOccurred())
 
-			g.Expect(len(podList.Items)).To(Equal(1))
+			g.Expect(podList.Items).To(HaveLen(1))
 			podName = podList.Items[0].Name
 
-			out, _, err := executeRemoteCommand(ctx, ns, podName, backstageContainer(*deploy.PodSpec()).Name, "cat /my/appconfig/appconfig11")
+			out, _, err := executeRemoteCommand(ctx, ns, podName, backstageContainer(*deploy.PodSpec()).Name, 
+				"cat /my/appconfig/appconfig11")
 			g.Expect(err).ShouldNot(HaveOccurred())
 			g.Expect(strings.ReplaceAll(out, "\r", "")).To(Equal(conf))
 
@@ -223,7 +225,7 @@ func checkMountWSubpath(g Gomega, ctx context.Context, k8sClient client.Client, 
 		err = k8sClient.List(ctx, podList, client.InNamespace(ns), client.MatchingLabels{model.BackstageAppLabel: utils.BackstageAppLabelValue(backstageName)})
 		g.Expect(err).ShouldNot(HaveOccurred())
 
-		g.Expect(len(podList.Items)).To(Equal(1))
+		g.Expect(podList.Items).To(HaveLen(1))
 		podName := podList.Items[0].Name
 		out, _, err := executeRemoteCommand(ctx, ns, podName, backstageContainer(*deploy.PodSpec()).Name, "cat /my/mount/path/appconfig11")
 		g.Expect(err).ShouldNot(HaveOccurred())

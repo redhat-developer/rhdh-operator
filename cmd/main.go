@@ -92,9 +92,13 @@ func main() {
 		"The name of the metrics server certificate file.")
 	flag.StringVar(&metricsCertKey, "metrics-cert-key", "tls.key", "The name of the metrics server key file.")
 	flag.BoolVar(&enableCacheLabelFilter, "enable-cache-label-filter", os.Getenv("ENABLE_CACHE_LABEL_FILTER") == "true",
-		"If set, the cache will only store Secrets and ConfigMaps with the label 'rhdh.redhat.com/external-config=true'. This reduces memory consumption. Can also be set via ENABLE_CACHE_LABEL_FILTER env var.")
-	flag.BoolVar(&disableCatalogController, "disable-catalog-controller", os.Getenv("DISABLE_CATALOG_CONTROLLER") == "true",
-		"If set, the DevHubPluginCatalog controller will not be started. Useful for local development. Can also be set via DISABLE_CATALOG_CONTROLLER env var.")
+		"If set, the cache will only store Secrets and ConfigMaps with the label "+
+			"'rhdh.redhat.com/external-config=true'. This reduces memory consumption. "+
+			"Can also be set via ENABLE_CACHE_LABEL_FILTER env var.")
+	flag.BoolVar(&disableCatalogController, "disable-catalog-controller", 
+		os.Getenv("DISABLE_CATALOG_CONTROLLER") == "true",
+		"If set, the DevHubPluginCatalog controller will not be started. "+
+			"Useful for local development. Can also be set via DISABLE_CATALOG_CONTROLLER env var.")
 
 	opts := zap.Options{
 		Development: true,

@@ -314,7 +314,7 @@ var _ = When("create default rhdh", func() {
 
 			// The intelligent-assistant flavour no longer adds an init container
 			// (RAG init container was replaced with OKP deployment)
-			g.Expect(len(deploy.PodSpec().InitContainers)).To(Equal(1))
+			g.Expect(deploy.PodSpec().InitContainers).To(HaveLen(1))
 
 			initCont := deploy.PodSpec().InitContainers[0]
 			g.Expect(initCont.Name).To(Equal("install-dynamic-plugins"))

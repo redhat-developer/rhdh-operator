@@ -48,7 +48,7 @@ var _ = When("create default backstage", func() {
 			secretName := fmt.Sprintf("backstage-psql-secret-%s", backstageName)
 			err := k8sClient.Get(ctx, types.NamespacedName{Namespace: ns, Name: secretName}, secret)
 			g.Expect(err).ShouldNot(HaveOccurred(), controllerMessage())
-			g.Expect(len(secret.Data)).To(Equal(5))
+			g.Expect(secret.Data).To(HaveLen(5))
 			g.Expect(secret.Data).To(HaveKeyWithValue("POSTGRES_USER", []uint8("postgres")))
 
 			By("creating a StatefulSet for the Database")
