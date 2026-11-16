@@ -53,7 +53,9 @@ var _ = When("create default backstage", func() {
 
 			By("creating a StatefulSet for the Database")
 			ss := &appsv1.StatefulSet{}
-			err = k8sClient.Get(ctx, types.NamespacedName{Namespace: ns, Name: fmt.Sprintf("backstage-psql-%s", backstageName)}, ss)
+			err = k8sClient.Get(
+				ctx, types.NamespacedName{Namespace: ns, Name: fmt.Sprintf("backstage-psql-%s", backstageName)}, ss,
+			)
 			g.Expect(err).ShouldNot(HaveOccurred())
 
 			By("injecting default DB Secret as an env var for Db container")
@@ -61,7 +63,9 @@ var _ = When("create default backstage", func() {
 			g.Expect(ss.GetOwnerReferences()).To(HaveLen(1))
 
 			By("creating a Service for the Database")
-			err = k8sClient.Get(ctx, types.NamespacedName{Name: fmt.Sprintf("backstage-psql-%s", backstageName), Namespace: ns}, &corev1.Service{})
+			err = k8sClient.Get(
+				ctx, types.NamespacedName{Name: fmt.Sprintf("backstage-psql-%s", backstageName), Namespace: ns}, &corev1.Service{},
+			)
 			g.Expect(err).To(Not(HaveOccurred()))
 
 			By("creating Deployment")
@@ -175,8 +179,10 @@ var _ = When("create default backstage", func() {
 			err := k8sClient.Get(ctx, types.NamespacedName{Namespace: ns, Name: backstageName}, bs)
 			g.Expect(err).ShouldNot(HaveOccurred())
 			g.Expect(bs.Status.Conditions).To(HaveLen(2))
-			g.Expect(meta.FindStatusCondition(bs.Status.Conditions, string(api.BackstageConditionTypeDeployed)).Reason).To(Equal("DeployInProgress"))
-			g.Expect(meta.FindStatusCondition(bs.Status.Conditions, string(api.BackstageConditionTypeDeployed)).Status).To(Equal(metav1.ConditionFalse))
+			g.Expect(meta.FindStatusCondition(bs.Status.Conditions, string(api.BackstageConditionTypeDeployed)).Reason).
+				To(Equal("DeployInProgress"))
+			g.Expect(meta.FindStatusCondition(bs.Status.Conditions, string(api.BackstageConditionTypeDeployed)).Status).
+				To(Equal(metav1.ConditionFalse))
 		}, time.Minute, time.Second).Should(Succeed())
 
 		Eventually(func(g Gomega) {
@@ -184,8 +190,10 @@ var _ = When("create default backstage", func() {
 			err := k8sClient.Get(ctx, types.NamespacedName{Namespace: ns, Name: backstageName}, bs)
 			g.Expect(err).ShouldNot(HaveOccurred())
 			g.Expect(bs.Status.Conditions).To(HaveLen(2))
-			g.Expect(meta.FindStatusCondition(bs.Status.Conditions, string(api.BackstageConditionTypeDeployed)).Reason).To(Equal("Deployed"))
-			g.Expect(meta.FindStatusCondition(bs.Status.Conditions, string(api.BackstageConditionTypeDeployed)).Status).To(Equal(metav1.ConditionTrue))
+			g.Expect(meta.FindStatusCondition(bs.Status.Conditions, string(api.BackstageConditionTypeDeployed)).Reason).
+				To(Equal("Deployed"))
+			g.Expect(meta.FindStatusCondition(bs.Status.Conditions, string(api.BackstageConditionTypeDeployed)).Status).
+				To(Equal(metav1.ConditionTrue))
 		}, 3*time.Minute, time.Second).Should(Succeed())
 
 	})

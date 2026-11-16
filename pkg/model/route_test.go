@@ -45,7 +45,10 @@ func TestDefaultRoute(t *testing.T) {
 	assert.NotNil(t, model.GetRuntimeObject(RouteKey).(*BackstageRoute))
 
 	assert.Equal(t, RouteName(bs.Name), model.GetRuntimeObject(RouteKey).(*BackstageRoute).route.Name)
-	assert.Equal(t, model.GetRuntimeObject(ServiceKey).(*BackstageService).service.Name, model.GetRuntimeObject(RouteKey).(*BackstageRoute).route.Spec.To.Name)
+	assert.Equal(
+		t, model.GetRuntimeObject(ServiceKey).(*BackstageService).service.Name,
+		model.GetRuntimeObject(RouteKey).(*BackstageRoute).route.Spec.To.Name,
+	)
 	// from spec
 	assert.Equal(t, "/default", model.GetRuntimeObject(RouteKey).(*BackstageRoute).route.Spec.Path)
 	// from default
@@ -96,7 +99,9 @@ func TestSpecifiedRoute(t *testing.T) {
 	assert.Equal(t, RouteName(bs.Name), model.GetRuntimeObject(RouteKey).(*BackstageRoute).route.Name)
 	assert.Equal(t, bs.Spec.Application.Route.Host, model.GetRuntimeObject(RouteKey).(*BackstageRoute).route.Spec.Host)
 	assert.NotNil(t, model.GetRuntimeObject(RouteKey).(*BackstageRoute).route.Spec.TLS)
-	assert.Equal(t, openshift.TLSTerminationEdge, model.GetRuntimeObject(RouteKey).(*BackstageRoute).route.Spec.TLS.Termination)
+	assert.Equal(
+		t, openshift.TLSTerminationEdge, model.GetRuntimeObject(RouteKey).(*BackstageRoute).route.Spec.TLS.Termination,
+	)
 }
 
 func TestDisabledRoute(t *testing.T) {
@@ -315,10 +320,7 @@ func Test_buildBaseUrl(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			assert.Equalf(
-				t,
-				tt.want,
-				buildBaseUrl(tt.args.model, tt.args.backstage),
-				"buildOpenShiftBaseUrl(%v, %v)",
+				t, tt.want, buildBaseUrl(tt.args.model, tt.args.backstage), "buildOpenShiftBaseUrl(%v, %v)",
 				tt.args.model, tt.args.backstage,
 			)
 		})
@@ -451,8 +453,10 @@ organization:
 
 				assert.Equal(t, "My Company",
 					res["my-default-app-config-2.yaml"]["organization"].(map[string]any)["name"].(string))
+				backendConfig := res["my-default-app-config-2.yaml"]["backend"].(map[string]any)
 				assert.True(t,
-					res["my-default-app-config-2.yaml"]["backend"].(map[string]any)["auth"].(map[string]any)["dangerouslyDisableDefaultAuthPolicy"].(bool))
+					backendConfig["auth"].(map[string]any)["dangerouslyDisableDefaultAuthPolicy"].(bool),
+				)
 				assert.True(t,
 					res["my-default-app-config-2.yaml"]["backend"].(map[string]any)["cors"].(map[string]any)["credentials"].(bool))
 			},

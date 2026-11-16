@@ -102,7 +102,9 @@ func (p *DynamicPlugins) GetKey() string {
 	return DynamicPluginsKey
 }
 
-func (p *DynamicPlugins) addToModel(model *BackstageModel, backstage api.Backstage, config runtime.Object, scheme *runtime.Scheme) error {
+func (p *DynamicPlugins) addToModel(
+	model *BackstageModel, backstage api.Backstage, config runtime.Object, scheme *runtime.Scheme,
+) error {
 	p.model = model
 
 	// Validate mutual exclusivity between dynamicPlugins and dynamicPluginsConfigMapName
@@ -204,12 +206,14 @@ func (p *DynamicPlugins) addToModel(model *BackstageModel, backstage api.Backsta
 	return nil
 }
 
-// ConfigMap name must be the same as (deployment.yaml).spec.template.spec.volumes.name.dynamic-plugins-conf.ConfigMap.name
+// ConfigMap name must be the same as
+// (deployment.yaml).spec.template.spec.volumes.name.dynamic-plugins-conf.ConfigMap.name
 func (p *DynamicPlugins) updateAndValidate(backstage api.Backstage, scheme *runtime.Scheme) error {
 
 	// Only proceed if there's a ConfigMap to mount or dynamic plugins config in spec
 	if p.ConfigMap == nil && (backstage.Spec.Application == nil ||
-		(backstage.Spec.Application.DynamicPluginsConfigMapName == "" && len(backstage.Spec.Application.DynamicPlugins) == 0)) {
+		(backstage.Spec.Application.DynamicPluginsConfigMapName == "" &&
+			len(backstage.Spec.Application.DynamicPlugins) == 0)) {
 		// No dynamic plugins configuration, nothing to do
 		return nil
 	}
@@ -226,15 +230,19 @@ func (p *DynamicPlugins) updateAndValidate(backstage api.Backstage, scheme *runt
 
 	if p.enabledPluginsCM != nil {
 
-		if err := deployment.mountFilesFrom(containersFilter{names: []string{dynamicPluginInitContainerName}}, ConfigMapObjectKind,
-			p.enabledPluginsCM.Name, initContainer.WorkingDir, "packages.txt", true, utils.SortedKeys(p.enabledPluginsCM.Data)); err != nil {
+		if err := deployment.mountFilesFrom(
+			containersFilter{names: []string{dynamicPluginInitContainerName}}, ConfigMapObjectKind,
+			p.enabledPluginsCM.Name, initContainer.WorkingDir, "packages.txt", true, utils.SortedKeys(p.enabledPluginsCM.Data),
+		); err != nil {
 			return fmt.Errorf("failed to mount dynamic plugins configMap: %w", err)
 		}
 		return nil
 	}
 
-	if err := deployment.mountFilesFrom(containersFilter{names: []string{dynamicPluginInitContainerName}}, ConfigMapObjectKind,
-		p.ConfigMap.Name, initContainer.WorkingDir, DynamicPluginsFile, true, utils.SortedKeys(p.ConfigMap.Data)); err != nil {
+	if err := deployment.mountFilesFrom(
+		containersFilter{names: []string{dynamicPluginInitContainerName}}, ConfigMapObjectKind,
+		p.ConfigMap.Name, initContainer.WorkingDir, DynamicPluginsFile, true, utils.SortedKeys(p.ConfigMap.Data),
+	); err != nil {
 		return fmt.Errorf("failed to mount dynamic plugins configMap: %w", err)
 	}
 

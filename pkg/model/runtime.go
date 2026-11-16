@@ -134,7 +134,10 @@ func registerConfig(key string, factory ObjectFactory, multiple bool, mergeFunc 
 }
 
 // InitObjects performs a main loop for configuring and making the array of objects to reconcile
-func InitObjects(ctx context.Context, backstage api.Backstage, externalConfig ExternalConfig, plat platform.Platform, scheme *runtime.Scheme) (*BackstageModel, error) {
+func InitObjects(
+	ctx context.Context, backstage api.Backstage, externalConfig ExternalConfig, plat platform.Platform,
+	scheme *runtime.Scheme,
+) (*BackstageModel, error) {
 
 	// 3 phases of Backstage configuration:
 	// 1- load from Operator defaults, modify metadata (labels, selectors..) and namespace as needed

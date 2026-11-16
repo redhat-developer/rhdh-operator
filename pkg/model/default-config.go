@@ -20,7 +20,10 @@ import (
 // 1. Collect config file paths from enabled flavours and base
 // 2. Apply templates to all sources
 // 3. Merge configs using the object's MergeFunc
-func ReadDefaultConfig(conf ObjectConfig, flavours []enabledFlavour, scheme runtime.Scheme, platformExt string, templateData *template.TemplateData) ([]client.Object, error) {
+func ReadDefaultConfig(
+	conf ObjectConfig, flavours []enabledFlavour, scheme runtime.Scheme, platformExt string,
+	templateData *template.TemplateData,
+) ([]client.Object, error) {
 
 	basePath := utils.DefFile(conf.Key)
 
@@ -182,7 +185,9 @@ func DefaultMultiObjectName(objectType, backstageName, objectName string) string
 	return "backstage-" + objectType + "-" + backstageName + "-" + objectName
 }
 
-func setMultiObjectConfigMetaInfo(mo *multiobject.MultiObject, objectType string, backstage api.Backstage, scheme *runtime.Scheme) {
+func setMultiObjectConfigMetaInfo(
+	mo *multiobject.MultiObject, objectType string, backstage api.Backstage, scheme *runtime.Scheme,
+) {
 	for _, item := range mo.Items {
 		utils.AddAnnotation(item, ConfiguredNameAnnotation, item.GetName())
 		item.SetName(DefaultMultiObjectName(objectType, backstage.Name, item.GetName()))

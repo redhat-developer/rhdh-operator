@@ -38,7 +38,9 @@ func (p *SecretEnvs) GetKey() string {
 	return SecretEnvsKey
 }
 
-func (p *SecretEnvs) addToModel(model *BackstageModel, backstage api.Backstage, config runtime.Object, scheme *runtime.Scheme) error {
+func (p *SecretEnvs) addToModel(
+	model *BackstageModel, backstage api.Backstage, config runtime.Object, scheme *runtime.Scheme,
+) error {
 	p.model = model
 	if config != nil {
 		p.secrets = config.(*multiobject.MultiObject)
@@ -68,7 +70,9 @@ func (p *SecretEnvs) updateAndValidate(backstage api.Backstage, scheme *runtime.
 			if !ok {
 				return fmt.Errorf("payload is not Secret kind: %T", item)
 			}
-			err := deployment.addEnvVarsFrom(containersFilter{annotation: item.GetAnnotations()[ContainersAnnotation]}, SecretObjectKind, item.GetName(), "")
+			err := deployment.addEnvVarsFrom(
+				containersFilter{annotation: item.GetAnnotations()[ContainersAnnotation]}, SecretObjectKind, item.GetName(), "",
+			)
 			if err != nil {
 				return fmt.Errorf("failed to add env vars from secret %s: %w", item.GetName(), err)
 			}
@@ -76,9 +80,12 @@ func (p *SecretEnvs) updateAndValidate(backstage api.Backstage, scheme *runtime.
 	}
 
 	// Process secrets from CR spec (formerly addExternalConfig)
-	if backstage.Spec.Application != nil && backstage.Spec.Application.ExtraEnvs != nil && backstage.Spec.Application.ExtraEnvs.Secrets != nil {
+	if backstage.Spec.Application != nil && backstage.Spec.Application.ExtraEnvs != nil &&
+		backstage.Spec.Application.ExtraEnvs.Secrets != nil {
 		for _, specSec := range backstage.Spec.Application.ExtraEnvs.Secrets {
-			err := deployment.addEnvVarsFrom(containersFilter{names: specSec.Containers}, SecretObjectKind, specSec.Name, specSec.Key)
+			err := deployment.addEnvVarsFrom(
+				containersFilter{names: specSec.Containers}, SecretObjectKind, specSec.Name, specSec.Key,
+			)
 			if err != nil {
 				return fmt.Errorf("failed to add env vars on secret %s: %w", specSec.Name, err)
 			}

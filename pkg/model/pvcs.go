@@ -39,7 +39,9 @@ func (b *BackstagePvcs) GetKey() string {
 	return PvcsKey
 }
 
-func (b *BackstagePvcs) addToModel(model *BackstageModel, backstage api.Backstage, config runtime.Object, scheme *runtime.Scheme) error {
+func (b *BackstagePvcs) addToModel(
+	model *BackstageModel, backstage api.Backstage, config runtime.Object, scheme *runtime.Scheme,
+) error {
 	b.model = model
 	if config != nil {
 		b.pvcs = config.(*multiobject.MultiObject)
@@ -69,7 +71,9 @@ func (b *BackstagePvcs) updateAndValidate(backstage api.Backstage, scheme *runti
 				return fmt.Errorf("payload is not corev1.PersistentVolumeClaim: %T", o)
 			}
 			mountPath, subPath, _ := deployment.getDefConfigMountPath(o)
-			err := addPvc(deployment, pvc.Name, mountPath, subPath, containersFilter{annotation: o.GetAnnotations()[ContainersAnnotation]})
+			err := addPvc(
+				deployment, pvc.Name, mountPath, subPath, containersFilter{annotation: o.GetAnnotations()[ContainersAnnotation]},
+			)
 			if err != nil {
 				return fmt.Errorf("failed to get containers for pvc %s: %w", o.GetName(), err)
 			}
@@ -77,7 +81,9 @@ func (b *BackstagePvcs) updateAndValidate(backstage api.Backstage, scheme *runti
 	}
 
 	// Process PVCs from CR spec (formerly addExternalConfig)
-	if backstage.Spec.Application != nil && backstage.Spec.Application.ExtraFiles != nil && backstage.Spec.Application.ExtraFiles.Pvcs != nil && len(backstage.Spec.Application.ExtraFiles.Pvcs) > 0 {
+	if backstage.Spec.Application != nil && backstage.Spec.Application.ExtraFiles != nil &&
+		backstage.Spec.Application.ExtraFiles.Pvcs != nil &&
+		len(backstage.Spec.Application.ExtraFiles.Pvcs) > 0 {
 		for _, pvcSpec := range backstage.Spec.Application.ExtraFiles.Pvcs {
 
 			subPath := ""

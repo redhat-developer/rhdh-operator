@@ -136,19 +136,20 @@ organization:
 			g.Expect(err).ShouldNot(HaveOccurred())
 
 			podList := &corev1.PodList{}
-			err = k8sClient.List(ctx, podList, client.InNamespace(ns), 
+			err = k8sClient.List(ctx, podList, client.InNamespace(ns),
 				client.MatchingLabels{model.BackstageAppLabel: utils.BackstageAppLabelValue(backstageName)})
 			g.Expect(err).ShouldNot(HaveOccurred())
 
 			g.Expect(podList.Items).To(HaveLen(1))
 			podName = podList.Items[0].Name
 
-			out, _, err := executeRemoteCommand(ctx, ns, podName, backstageContainer(*deploy.PodSpec()).Name, 
+			out, _, err := executeRemoteCommand(ctx, ns, podName, backstageContainer(*deploy.PodSpec()).Name,
 				"cat /my/appconfig/appconfig11")
 			g.Expect(err).ShouldNot(HaveOccurred())
 			g.Expect(strings.ReplaceAll(out, "\r", "")).To(Equal(conf))
 
-			_, _, err = executeRemoteCommand(ctx, ns, podName, backstageContainer(*deploy.PodSpec()).Name, "cat /my/secret/sec11")
+			_, _, err = executeRemoteCommand(ctx, ns, podName,
+				backstageContainer(*deploy.PodSpec()).Name, "cat /my/secret/sec11")
 			g.Expect(err).ShouldNot(HaveOccurred())
 
 		}, 4*time.Minute, 10*time.Second).Should(Succeed(), controllerMessage())
@@ -171,7 +172,8 @@ organization:
 			g.Expect(err).ShouldNot(HaveOccurred())
 
 			// no need to re-ask pod name, it is not recreated, just use what we've got
-			out, _, err := executeRemoteCommand(ctx, ns, podName, backstageContainer(*deploy.PodSpec()).Name, "cat /my/appconfig/appconfig11")
+			out, _, err := executeRemoteCommand(ctx, ns, podName,
+				backstageContainer(*deploy.PodSpec()).Name, "cat /my/appconfig/appconfig11")
 			g.Expect(err).ShouldNot(HaveOccurred())
 			// let's checkMountWSubpath, just in case (it is k8s job to refresh it :)
 			g.Expect(strings.ReplaceAll(out, "\r", "")).To(Equal(newData))
@@ -213,7 +215,8 @@ organization:
 
 })
 
-func checkMountWSubpath(g Gomega, ctx context.Context, k8sClient client.Client, bs api.BackstageSpec, ns, backstageName, conf string) {
+func checkMountWSubpath(g Gomega, ctx context.Context, k8sClient client.Client,
+	bs api.BackstageSpec, ns, backstageName, conf string) {
 
 	createAndReconcileBackstage(ctx, ns, bs, backstageName)
 
@@ -222,12 +225,14 @@ func checkMountWSubpath(g Gomega, ctx context.Context, k8sClient client.Client, 
 		g.Expect(err).ShouldNot(HaveOccurred())
 
 		podList := &corev1.PodList{}
-		err = k8sClient.List(ctx, podList, client.InNamespace(ns), client.MatchingLabels{model.BackstageAppLabel: utils.BackstageAppLabelValue(backstageName)})
+		err = k8sClient.List(ctx, podList, client.InNamespace(ns),
+			client.MatchingLabels{model.BackstageAppLabel: utils.BackstageAppLabelValue(backstageName)})
 		g.Expect(err).ShouldNot(HaveOccurred())
 
 		g.Expect(podList.Items).To(HaveLen(1))
 		podName := podList.Items[0].Name
-		out, _, err := executeRemoteCommand(ctx, ns, podName, backstageContainer(*deploy.PodSpec()).Name, "cat /my/mount/path/appconfig11")
+		out, _, err := executeRemoteCommand(ctx, ns, podName,
+			backstageContainer(*deploy.PodSpec()).Name, "cat /my/mount/path/appconfig11")
 		g.Expect(err).ShouldNot(HaveOccurred())
 		out = strings.ReplaceAll(out, "\r", "")
 		g.Expect(out).To(Equal(conf))
@@ -269,11 +274,16 @@ organization:
 
 		// Pod replaced so have to re-ask
 		podList := &corev1.PodList{}
-		err = k8sClient.List(ctx, podList, client.InNamespace(ns), client.MatchingLabels{model.BackstageAppLabel: utils.BackstageAppLabelValue(backstageName)})
+		err = k8sClient.List(
+			ctx, podList, client.InNamespace(ns),
+			client.MatchingLabels{model.BackstageAppLabel: utils.BackstageAppLabelValue(backstageName)},
+		)
 		g.Expect(err).ShouldNot(HaveOccurred())
 
 		podName := podList.Items[0].Name
-		out, _, err := executeRemoteCommand(ctx, ns, podName, backstageContainer(*deploy.PodSpec()).Name, "cat /my/mount/path/appconfig11")
+		out, _, err := executeRemoteCommand(
+			ctx, ns, podName, backstageContainer(*deploy.PodSpec()).Name, "cat /my/mount/path/appconfig11",
+		)
 		g.Expect(err).ShouldNot(HaveOccurred())
 		// TODO nicer method to compare file content with added '\r'
 		// NOTE: it does not work well on envtest, real controller needed

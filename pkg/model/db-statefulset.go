@@ -47,7 +47,9 @@ func (b *DbStatefulSet) GetKey() string {
 	return DbStatefulSetKey
 }
 
-func (b *DbStatefulSet) addToModel(model *BackstageModel, backstage api.Backstage, config runtime.Object, scheme *runtime.Scheme) error {
+func (b *DbStatefulSet) addToModel(
+	model *BackstageModel, backstage api.Backstage, config runtime.Object, scheme *runtime.Scheme,
+) error {
 	b.model = model
 
 	// Only set statefulSet if localDb is enabled
@@ -105,8 +107,12 @@ func (b *DbStatefulSet) updateAndValidate(backstage api.Backstage, scheme *runti
 
 func (b *DbStatefulSet) setMetaInfo(backstage api.Backstage, scheme *runtime.Scheme) {
 	b.statefulSet.SetName(DbStatefulSetName(backstage.Name))
-	utils.GenerateLabel(&b.statefulSet.Spec.Template.Labels, BackstageAppLabel, utils.BackstageDbAppLabelValue(backstage.Name))
-	utils.GenerateLabel(&b.statefulSet.Spec.Selector.MatchLabels, BackstageAppLabel, utils.BackstageDbAppLabelValue(backstage.Name))
+	utils.GenerateLabel(
+		&b.statefulSet.Spec.Template.Labels, BackstageAppLabel, utils.BackstageDbAppLabelValue(backstage.Name),
+	)
+	utils.GenerateLabel(
+		&b.statefulSet.Spec.Selector.MatchLabels, BackstageAppLabel, utils.BackstageDbAppLabelValue(backstage.Name),
+	)
 	setMetaInfo(b.statefulSet, backstage, scheme)
 }
 

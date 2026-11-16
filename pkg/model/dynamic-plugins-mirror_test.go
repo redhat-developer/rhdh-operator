@@ -282,7 +282,9 @@ func TestReadMirrorConfigFromFile(t *testing.T) {
 				mirrors := result.(*ImageDigestMirrors)
 				assert.Len(t, mirrors.ImageMirrors, 1)
 				assert.Equal(t, "ghcr.io", mirrors.ImageMirrors[0].Source)
-				assert.Equal(t, []string{"primary-mirror.example.com/ghcr", "backup-mirror.example.com/ghcr"}, mirrors.ImageMirrors[0].Mirrors)
+				assert.Equal(
+					t, []string{"primary-mirror.example.com/ghcr", "backup-mirror.example.com/ghcr"}, mirrors.ImageMirrors[0].Mirrors,
+				)
 			},
 		},
 	}

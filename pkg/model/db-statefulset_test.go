@@ -40,7 +40,9 @@ func TestDefault(t *testing.T) {
 	dbStatefulSet := model.GetRuntimeObject(DbStatefulSetKey).(*DbStatefulSet)
 	assert.Equal(t, dbService.service.Name, dbStatefulSet.statefulSet.Spec.ServiceName)
 	assert.Equal(t, corev1.ClusterIPNone, dbService.service.Spec.ClusterIP)
-	assert.Equal(t, "quay.io/fedora/postgresql-18:latest", dbStatefulSet.statefulSet.Spec.Template.Spec.Containers[0].Image)
+	assert.Equal(
+		t, "quay.io/fedora/postgresql-18:latest", dbStatefulSet.statefulSet.Spec.Template.Spec.Containers[0].Image,
+	)
 }
 
 // It tests the overriding image feature

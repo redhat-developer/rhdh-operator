@@ -224,7 +224,9 @@ plugins:
 
 				var config DynaPluginsConfig
 				require.NoError(t, yaml.Unmarshal([]byte(merged), &config))
-				require.Len(t, config.Plugins, 1, "the flavour must override the catalog entry rather than add an unresolved duplicate")
+				require.Len(
+					t, config.Plugins, 1, "the flavour must override the catalog entry rather than add an unresolved duplicate",
+				)
 				plugin := config.Plugins[0]
 				assert.Equal(t, "oci://quay.io/rhdh/plugin-a@sha256:abc123", plugin.Package)
 				assert.False(t, plugin.IsDisabled())
@@ -298,7 +300,9 @@ func TestMergePluginsDataWithNonOCIInlineMatch(t *testing.T) {
 						assert.Contains(t, err.Error(), "non-OCI")
 						return
 					}
-					require.NoError(t, err, "a non-OCI inline entry must not prevent the installer from resolving an included OCI plugin")
+					require.NoError(
+						t, err, "a non-OCI inline entry must not prevent the installer from resolving an included OCI plugin",
+					)
 
 					var config DynaPluginsConfig
 					require.NoError(t, yaml.Unmarshal([]byte(merged), &config))

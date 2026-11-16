@@ -47,7 +47,10 @@ func TestDefaultPvcs(t *testing.T) {
 	obj := model.GetRuntimeObject(PvcsKey)
 	assert.NotNil(t, obj)
 	runtimeObj := obj.Object()
-	assert.Equal(t, utils.GetObjectKind(&corev1.PersistentVolumeClaim{}, testObj.scheme).Kind, runtimeObj.GetObjectKind().GroupVersionKind().Kind)
+	assert.Equal(
+		t, utils.GetObjectKind(&corev1.PersistentVolumeClaim{}, testObj.scheme).Kind,
+		runtimeObj.GetObjectKind().GroupVersionKind().Kind,
+	)
 	mv, ok := runtimeObj.(*multiobject.MultiObject)
 	assert.True(t, ok)
 	assert.Equal(t, 2, len(mv.Items))
@@ -57,12 +60,25 @@ func TestDefaultPvcs(t *testing.T) {
 
 	// PVC volumes created and mounted to backstage container
 	assert.Equal(t, 2, len(model.GetRuntimeObject(DeploymentKey).(*BackstageDeployment).podSpec().Volumes))
-	assert.Equal(t, DefaultMultiObjectName("pvcs", bs.Name, "myclaim1"), model.GetRuntimeObject(DeploymentKey).(*BackstageDeployment).podSpec().Volumes[0].Name)
+	assert.Equal(
+		t, DefaultMultiObjectName("pvcs", bs.Name, "myclaim1"),
+		model.GetRuntimeObject(DeploymentKey).(*BackstageDeployment).podSpec().Volumes[0].Name,
+	)
 	assert.Equal(t, 2, len(model.GetRuntimeObject(DeploymentKey).(*BackstageDeployment).container().VolumeMounts))
-	assert.Equal(t, DefaultMultiObjectName("pvcs", bs.Name, "myclaim1"), model.GetRuntimeObject(DeploymentKey).(*BackstageDeployment).container().VolumeMounts[0].Name)
-	//	assert.Equal(t, filepath.Join(DefaultMountDir, DefaultMultiObjectName("pvcs", bs.Name, "myclaim1")), model.GetRuntimeObject(DeploymentKey).(*BackstageDeployment).container().VolumeMounts[0].MountPath)
-	assert.Equal(t, DefaultMountDir, model.GetRuntimeObject(DeploymentKey).(*BackstageDeployment).container().VolumeMounts[0].MountPath)
-	assert.Equal(t, "/mount/path/from/annotation", model.GetRuntimeObject(DeploymentKey).(*BackstageDeployment).container().VolumeMounts[1].MountPath)
+	assert.Equal(
+		t, DefaultMultiObjectName("pvcs", bs.Name, "myclaim1"),
+		model.GetRuntimeObject(DeploymentKey).(*BackstageDeployment).container().VolumeMounts[0].Name,
+	)
+	// 	assert.Equal(t, filepath.Join(DefaultMountDir, DefaultMultiObjectName("pvcs", bs.Name, "myclaim1")),
+	// model.GetRuntimeObject(DeploymentKey).(*BackstageDeployment).container().VolumeMounts[0].MountPath)
+	assert.Equal(
+		t, DefaultMountDir,
+		model.GetRuntimeObject(DeploymentKey).(*BackstageDeployment).container().VolumeMounts[0].MountPath,
+	)
+	assert.Equal(
+		t, "/mount/path/from/annotation",
+		model.GetRuntimeObject(DeploymentKey).(*BackstageDeployment).container().VolumeMounts[1].MountPath,
+	)
 
 }
 
@@ -73,7 +89,9 @@ func TestMultiContainersPvc(t *testing.T) {
 		},
 	}
 
-	testObj := createBackstageTest(bs).withDefaultConfig(true).addToDefaultConfig("deployment.yaml", "multicontainer-deployment.yaml").addToDefaultConfig("pvcs.yaml", "multi-pvc-containers.yaml")
+	testObj := createBackstageTest(bs).withDefaultConfig(true).
+		addToDefaultConfig("deployment.yaml", "multicontainer-deployment.yaml").
+		addToDefaultConfig("pvcs.yaml", "multi-pvc-containers.yaml")
 	model, err := InitObjects(context.TODO(), bs, testObj.externalConfig, platform.OpenShift, testObj.scheme)
 	assert.NoError(t, err)
 	assert.NotNil(t, model)
@@ -81,13 +99,31 @@ func TestMultiContainersPvc(t *testing.T) {
 
 	assert.Equal(t, 3, len(model.GetRuntimeObject(DeploymentKey).(*BackstageDeployment).podSpec().Volumes))
 	// myclaim1(default), myclaim2(listed), myclaim3(*)
-	assert.Equal(t, 3, len(model.GetRuntimeObject(DeploymentKey).(*BackstageDeployment).containerByName("backstage-backend").VolumeMounts))
+	assert.Equal(
+		t, 3,
+		len(model.GetRuntimeObject(DeploymentKey).(*BackstageDeployment).containerByName("backstage-backend").VolumeMounts),
+	)
 	// myclaim2(listed), myclaim3(*)
-	assert.Equal(t, 2, len(model.GetRuntimeObject(DeploymentKey).(*BackstageDeployment).containerByName("install-dynamic-plugins").VolumeMounts))
+	assert.Equal(
+		t,
+		2,
+		len(
+			model.GetRuntimeObject(DeploymentKey).(*BackstageDeployment).containerByName("install-dynamic-plugins").VolumeMounts,
+		),
+	)
 	// myclaim3(*)
-	assert.Equal(t, 1, len(model.GetRuntimeObject(DeploymentKey).(*BackstageDeployment).containerByName("another-container").VolumeMounts))
+	assert.Equal(
+		t, 1,
+		len(model.GetRuntimeObject(DeploymentKey).(*BackstageDeployment).containerByName("another-container").VolumeMounts),
+	)
 	// myclaim3(*)
-	assert.Equal(t, 1, len(model.GetRuntimeObject(DeploymentKey).(*BackstageDeployment).containerByName("another-init-container").VolumeMounts))
+	assert.Equal(
+		t,
+		1,
+		len(
+			model.GetRuntimeObject(DeploymentKey).(*BackstageDeployment).containerByName("another-init-container").VolumeMounts,
+		),
+	)
 
 }
 
@@ -153,7 +189,8 @@ func TestSpecifiedPvcsWithContainers(t *testing.T) {
 		},
 	}
 
-	testObj := createBackstageTest(bs).withDefaultConfig(true).addToDefaultConfig("deployment.yaml", "multicontainer-deployment.yaml")
+	testObj := createBackstageTest(bs).withDefaultConfig(true).
+		addToDefaultConfig("deployment.yaml", "multicontainer-deployment.yaml")
 
 	testObj.externalConfig.ExtraPvcKeys = []string{"my-pvc1", "my-pvc2"}
 

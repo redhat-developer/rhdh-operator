@@ -51,7 +51,8 @@ func TestDefaultMultiSecretEnv(t *testing.T) {
 
 	bs := *secretEnvsTestBackstage.DeepCopy()
 
-	testObj := createBackstageTest(bs).withDefaultConfig(true).addToDefaultConfig("deployment.yaml", "multicontainer-deployment.yaml").
+	testObj := createBackstageTest(bs).withDefaultConfig(true).
+		addToDefaultConfig("deployment.yaml", "multicontainer-deployment.yaml").
 		addToDefaultConfig(SecretEnvsKey, "raw-multi-secret.yaml")
 
 	model, err := InitObjects(context.TODO(), bs, testObj.externalConfig, platform.Default, testObj.scheme)
@@ -61,8 +62,13 @@ func TestDefaultMultiSecretEnv(t *testing.T) {
 
 	assert.Equal(t, 4, len(model.GetRuntimeObject(DeploymentKey).(*BackstageDeployment).allContainers()))
 	assert.Equal(t, 3, len(model.GetRuntimeObject(DeploymentKey).(*BackstageDeployment).container().EnvFrom))
-	assert.Equal(t, 2, len(model.GetRuntimeObject(DeploymentKey).(*BackstageDeployment).containerByName("install-dynamic-plugins").EnvFrom))
-	assert.Equal(t, 1, len(model.GetRuntimeObject(DeploymentKey).(*BackstageDeployment).containerByName("another-container").EnvFrom))
+	assert.Equal(
+		t, 2,
+		len(model.GetRuntimeObject(DeploymentKey).(*BackstageDeployment).containerByName("install-dynamic-plugins").EnvFrom),
+	)
+	assert.Equal(
+		t, 1, len(model.GetRuntimeObject(DeploymentKey).(*BackstageDeployment).containerByName("another-container").EnvFrom),
+	)
 	secretEnvs := model.GetRuntimeObject(SecretEnvsKey)
 	assert.NotNil(t, secretEnvs)
 	obj := secretEnvs.Object()
@@ -116,7 +122,8 @@ func TestSpecifiedSecretEnvsWithContainers(t *testing.T) {
 		},
 	}
 
-	testObj := createBackstageTest(bs).withDefaultConfig(true).addToDefaultConfig("deployment.yaml", "multicontainer-deployment.yaml")
+	testObj := createBackstageTest(bs).withDefaultConfig(true).
+		addToDefaultConfig("deployment.yaml", "multicontainer-deployment.yaml")
 	testObj.externalConfig.ExtraEnvSecretKeys = map[string]DataObjectKeys{}
 	testObj.externalConfig.ExtraEnvSecretKeys["secName"] = NewDataObjectKeys(map[string]string{"secName": "ENV1"}, nil)
 
@@ -144,7 +151,8 @@ func TestSpecifiedSecretEnvsWithContainers(t *testing.T) {
 	// check *
 	bs.Spec.Application.ExtraEnvs.Secrets[0].Containers = []string{"*"}
 
-	testObj = createBackstageTest(bs).withDefaultConfig(true).addToDefaultConfig("deployment.yaml", "multicontainer-deployment.yaml")
+	testObj = createBackstageTest(bs).withDefaultConfig(true).
+		addToDefaultConfig("deployment.yaml", "multicontainer-deployment.yaml")
 	testObj.externalConfig.ExtraEnvSecretKeys = map[string]DataObjectKeys{}
 	testObj.externalConfig.ExtraEnvSecretKeys["secName"] = NewDataObjectKeys(map[string]string{"secName": "ENV1"}, nil)
 

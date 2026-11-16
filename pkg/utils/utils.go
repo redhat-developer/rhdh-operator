@@ -61,7 +61,8 @@ func AddAnnotation(object client.Object, name string, value string) {
 	object.GetAnnotations()[name] = value
 }
 
-// GenerateRuntimeObjectName generates name using BackstageCR name and objectType which is ConfigObject Key without '.yaml' (like 'deployment')
+// GenerateRuntimeObjectName generates name using BackstageCR name and objectType which is ConfigObject Key without
+// '.yaml' (like 'deployment')
 func GenerateRuntimeObjectName(backstageCRName string, objectType string) string {
 	return fmt.Sprintf("%s-%s", objectType, backstageCRName)
 }
@@ -165,7 +166,9 @@ func checkObjectKind(object client.Object, scheme *runtime.Scheme) error {
 		}
 	}
 
-	return fmt.Errorf("GroupVersionKind not match, found: %v, expected: %v", object.GetObjectKind().GroupVersionKind(), gvks)
+	return fmt.Errorf(
+		"GroupVersionKind not match, found: %v, expected: %v", object.GetObjectKind().GroupVersionKind(), gvks,
+	)
 
 }
 
