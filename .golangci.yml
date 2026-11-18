@@ -42,6 +42,10 @@ linters:
           - dupl
           - lll
         path: internal/*
+      - linters:
+          - goconst
+        path: '[^/]+_test\.go'
+        # exclude duplicate constant checks on test-related files
     paths:
       - third_party$
       - builtin$
