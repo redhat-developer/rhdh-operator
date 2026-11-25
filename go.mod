@@ -4,17 +4,23 @@ go 1.26.0
 
 toolchain go1.26.11
 
+// Tracks the go directive and must be updated together with it when the go
+// directive is intentionally bumped, on the main branch only. Release branches
+// inherit this pin at branch cut, where it preserves their runtime semantics if
+// the go directive is later raised for a security fix.
+godebug default=go1.26
+
 require (
 	github.com/cyphar/filepath-securejoin v0.7.0
 	github.com/google/go-containerregistry v0.21.9
 	github.com/onsi/ginkgo/v2 v2.28.1
 	github.com/onsi/gomega v1.39.1
-	github.com/openshift/api v0.0.0-20261123012947-9ac77f18ba5d
+	github.com/openshift/api v0.0.0-20261124163758-a9e5500fa984
 	github.com/openshift/controller-runtime-common v0.0.0-20261026124434-bdfc411d93cd
 	github.com/prometheus-operator/prometheus-operator/pkg/apis/monitoring v0.74.0
 	github.com/stretchr/testify v1.12.1
 	github.com/tidwall/gjson v1.18.0
-	golang.org/x/exp v0.0.0-20261121134650-e1094eeca1b5
+	golang.org/x/exp v0.0.0-20261124000051-d6646c509b6d
 	gopkg.in/yaml.v2 v2.4.0
 	k8s.io/api v0.37.2
 	k8s.io/apiextensions-apiserver v0.37.2
