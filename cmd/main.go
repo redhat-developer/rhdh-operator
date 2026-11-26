@@ -91,7 +91,8 @@ func main() {
 	flag.StringVar(&metricsCertName, "metrics-cert-name", "tls.crt",
 		"The name of the metrics server certificate file.")
 	flag.StringVar(&metricsCertKey, "metrics-cert-key", "tls.key", "The name of the metrics server key file.")
-	flag.BoolVar(&enableCacheLabelFilter, "enable-cache-label-filter", os.Getenv("ENABLE_CACHE_LABEL_FILTER") == "true", //nolint:goconst // repeated "ture" is not a shared value
+	flag.BoolVar(&enableCacheLabelFilter, "enable-cache-label-filter",
+	    os.Getenv("ENABLE_CACHE_LABEL_FILTER") == "true", //nolint:goconst // repeated "ture" is not a shared value
 		"If set, the cache will only store Secrets and ConfigMaps with the label "+
 			"'rhdh.redhat.com/external-config=true'. This reduces memory consumption. "+
 			"Can also be set via ENABLE_CACHE_LABEL_FILTER env var.")
