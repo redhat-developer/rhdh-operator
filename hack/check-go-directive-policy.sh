@@ -66,7 +66,8 @@ fi
 
 # Print the go directive of a go.mod file, or nothing.
 go_directive() {
-    awk '$1 == "go" && $2 ~ /^[0-9]/ { print $2; exit }' "$1" 2>/dev/null || true
+    local file="$1"
+    awk '$1 == "go" && $2 ~ /^[0-9]/ { print $2; exit }' "${file}" 2>/dev/null || true
 }
 
 # True when $1 is a higher Go version than $2. Compares component by component,
