@@ -24,7 +24,11 @@
 # Only a pull request that targets a release branch is judged: main is where the
 # directive is maintained, and a raise parked on an intermediate branch is
 # caught later by the pull request that finally carries it into the release
-# branch, because that diff still contains it.
+# branch, because that diff still contains it. A release branch is exactly
+# release-<major>.<minor> (e.g. release-2.1): automation parking branches that
+# also carry the release- prefix, such as release-1.10-automated-base-images,
+# are intermediate branches, not release branches, so their pull requests pass
+# here and the raise is judged when it finally targets the release branch.
 #
 # Usage:
 #   hack/check-go-directive-policy.sh --base-ref BRANCH \
@@ -126,11 +130,13 @@ go_version_gt() {
     return 1
 }
 
-# --base-ref is the target branch, so this only skips pull requests that target
-# main or a topic branch. A topic branch is not a loophole: whatever it carries
-# is still in the diff of the pull request that eventually targets the release
-# branch, and that pull request is judged here.
-if [[ "${BASE_REF}" != release-* ]]; then
+# Only release-<major>.<minor> counts (e.g. release-2.1, release-1.10). The
+# automation parking branches that also carry the release- prefix, such as
+# release-1.10-automated-base-images, match the release-* glob but are not
+# release branches: whatever they carry is judged by the pull request that
+# finally targets the release branch. Anything else — main, topic branches, the
+# legacy X.Y.x branches — is out of scope.
+if [[ ! "${BASE_REF}" =~ ^release-[0-9]+(\.[0-9]+)*$ ]]; then
     echo "Not a release branch (${BASE_REF}); the go directive may move here. Nothing to check."
     exit 0
 fi
