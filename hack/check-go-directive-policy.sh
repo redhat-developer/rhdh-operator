@@ -11,22 +11,24 @@
 # its vulnerability alerts. The label is the contract: without it this fails, so
 # a reviewer who accepts the raise adds it deliberately.
 #
+# This script reads two files and nothing else. The workflow fetches the
+# proposed head's go.mod as data and never checks the pull request out, so a
+# pull request cannot weaken the check that judges it.
+#
 # Usage:
-#   hack/check-go-directive-policy.sh --base-ref BRANCH --base-sha SHA --head-sha SHA [--labels "label label"]
+#   hack/check-go-directive-policy.sh --base-ref BRANCH \
+#     --base-go-mod PATH --head-go-mod PATH [--labels "label label"]
 #
 # Exit codes:
 #   0 - allowed: not a release branch, no go directive, no raise, a revert, or a kind/security PR
 #   1 - the go directive is raised on a release branch
 #   2 - usage error
-#
-# This script is run by .github/workflows/go-directive-checks.yaml on every pull
-# request and decides for itself whether the request is in scope.
 
 set -euo pipefail
 
 BASE_REF=""
-BASE_SHA=""
-HEAD_SHA=""
+BASE_GO_MOD=""
+HEAD_GO_MOD=""
 LABELS=""
 
 usage() {
@@ -34,36 +36,37 @@ usage() {
 Enforce the RHDH Go version policy on release branches.
 
 Usage:
-  hack/check-go-directive-policy.sh --base-ref BRANCH --base-sha SHA --head-sha SHA [--labels "label ..."]
+  hack/check-go-directive-policy.sh --base-ref BRANCH \
+    --base-go-mod PATH --head-go-mod PATH [--labels "label ..."]
 
 Options:
-  --base-ref BRANCH   Branch the pull request targets (e.g. release-2.1)
-  --base-sha SHA      Commit the pull request targets
-  --head-sha SHA      Pull request head commit
-  --labels LABELS     Space-separated pull request labels; kind/security allows a raise
-  -h, --help          Show this help
+  --base-ref BRANCH     Branch the pull request targets (e.g. release-2.1)
+  --base-go-mod PATH    go.mod at the pull request base
+  --head-go-mod PATH    go.mod at the pull request head
+  --labels LABELS       Space-separated pull request labels; kind/security allows a raise
+  -h, --help            Show this help
 EOF
 }
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --base-ref) BASE_REF="$2"; shift 2 ;;
-        --base-sha) BASE_SHA="$2"; shift 2 ;;
-        --head-sha) HEAD_SHA="$2"; shift 2 ;;
+        --base-go-mod) BASE_GO_MOD="$2"; shift 2 ;;
+        --head-go-mod) HEAD_GO_MOD="$2"; shift 2 ;;
         --labels) LABELS="$2"; shift 2 ;;
         -h|--help) usage; exit 0 ;;
         *) usage >&2; exit 2 ;;
     esac
 done
 
-if [[ -z "${BASE_REF}" || -z "${BASE_SHA}" || -z "${HEAD_SHA}" ]]; then
+if [[ -z "${BASE_REF}" || -z "${BASE_GO_MOD}" || -z "${HEAD_GO_MOD}" ]]; then
     usage >&2
     exit 2
 fi
 
-# Print the go directive of a go.mod on stdin, or nothing.
+# Print the go directive of a go.mod file, or nothing.
 go_directive() {
-    awk '$1 == "go" && $2 ~ /^[0-9]/ { print $2; exit }'
+    awk '$1 == "go" && $2 ~ /^[0-9]/ { print $2; exit }' "$1" 2>/dev/null || true
 }
 
 # True when $1 is a higher Go version than $2. Compares component by component,
@@ -99,18 +102,11 @@ if [[ "${BASE_REF}" != release-* ]]; then
     exit 0
 fi
 
-# A release-1.* branch may have no Go module at all.
-if ! git show "${BASE_SHA}:go.mod" >/dev/null 2>&1 \
-    || ! git show "${HEAD_SHA}:go.mod" >/dev/null 2>&1; then
-    echo "No go.mod at ${BASE_SHA} or ${HEAD_SHA}; nothing to compare."
-    exit 0
-fi
-
-base_go=$(git show "${BASE_SHA}:go.mod" | go_directive)
-head_go=$(git show "${HEAD_SHA}:go.mod" | go_directive)
+base_go=$(go_directive "${BASE_GO_MOD}")
+head_go=$(go_directive "${HEAD_GO_MOD}")
 
 if [[ -z "${base_go}" || -z "${head_go}" ]]; then
-    echo "No go directive in go.mod at ${BASE_SHA} or ${HEAD_SHA}; nothing to compare."
+    echo "No go directive in the base or head go.mod; nothing to compare."
     exit 0
 fi
 
