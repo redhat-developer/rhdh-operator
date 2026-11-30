@@ -9,7 +9,9 @@ name: Go Directive Policy
 # every branch.
 #
 # A security fix that cannot land without the raise is allowed by carrying the
-# kind/security label, which Renovate adds to vulnerability alerts.
+# kind/security label, which Renovate adds to vulnerability alerts. The raise
+# must keep the base branch's godebug default= pin unchanged when the base
+# carries one.
 #
 # pull_request_target runs this workflow from the default branch, never from the
 # pull request, so a pull request cannot weaken the check that judges it. There
@@ -25,7 +27,10 @@ name: Go Directive Policy
 
 on:
   pull_request_target:
-    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
+    # `edited` fires when the base branch is retargeted (e.g. main ->
+    # release-2.1), so the check always judges the branch the pull request
+    # ends up targeting, not the one it was opened against.
+    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled, edited]
 
 concurrency:
   group: go-directive-policy-${{ github.event.pull_request.number }}
