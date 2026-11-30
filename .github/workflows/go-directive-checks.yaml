@@ -1,0 +1,52 @@
+name: Go Directive Policy
+
+# A release branch's `go` directive in go.mod is frozen at branch cut: it is the
+# branch's compatibility floor and selects the GODEBUG defaults compiled into the
+# binary. A base-image run raised it on rhdh-must-gather release-2.1 from a stale
+# copy of the rhdh-base-images skill and auto-merge landed it
+# (rhdh-must-gather#648), so the branch protects itself here rather than
+# trusting whichever automation ran. `toolchain` is deliberately not checked: it
+# follows the go-toolset image on every branch.
+#
+# A security fix that cannot land without the raise is allowed by carrying the
+# kind/security label, which Renovate adds to vulnerability alerts.
+#
+# No `paths` filter: the script receives the base branch and decides whether
+# this pull request is in scope, so the required check reports on every pull
+# request instead of staying pending when the filter does not match.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
+
+concurrency:
+  group: go-directive-policy-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  go-directive:
+    name: Go Directive Policy
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # git show <sha>:go.mod needs both commits in history
+          fetch-depth: 0
+
+      - name: Check the go directive did not move
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          LABELS: ${{ join(github.event.pull_request.labels.*.name, ' ') }}
+        run: |
+          hack/check-go-directive-policy.sh \
+            --base-ref "${BASE_REF}" \
+            --base-sha "${BASE_SHA}" \
+            --head-sha "${HEAD_SHA}" \
+            --labels "${LABELS}"
