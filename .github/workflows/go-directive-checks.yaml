@@ -11,12 +11,18 @@ name: Go Directive Policy
 # A security fix that cannot land without the raise is allowed by carrying the
 # kind/security label, which Renovate adds to vulnerability alerts.
 #
+# pull_request_target runs this workflow and the script from the default branch,
+# never from the pull request, so a pull request cannot weaken the check that
+# judges it. The proposed head is read strictly as data: its go.mod is fetched
+# into a file and never checked out or executed. Permissions stay read-only and
+# no secrets are used.
+#
 # No `paths` filter: the script receives the base branch and decides whether
 # this pull request is in scope, so the required check reports on every pull
 # request instead of staying pending when the filter does not match.
 
 on:
-  pull_request:
+  pull_request_target:
     types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
 
 concurrency:
@@ -32,21 +38,48 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout
+      - name: Checkout the trusted default branch
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # git show <sha>:go.mod needs both commits in history
-          fetch-depth: 0
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: Read both go.mod files as data
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          WORK: ${{ runner.temp }}/go-directive
+        run: |
+          set -euo pipefail
+          mkdir -p "${WORK}"
+
+          # Read-only token for this fetch only. Both refs land in private
+          # namespaces and are read with `git show`; nothing from the pull
+          # request is checked out or executed.
+          auth=$(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 -w0)
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${auth}" \
+            fetch --no-tags --depth=1 origin \
+              "+refs/heads/${BASE_REF}:refs/policy/base" \
+              "+refs/pull/${PR_NUMBER}/head:refs/policy/head"
+
+          for side in base head; do
+            if git cat-file -e "refs/policy/${side}:go.mod" 2>/dev/null; then
+              git show "refs/policy/${side}:go.mod" > "${WORK}/${side}.mod"
+            else
+              # No Go module on that side, e.g. a branch before the module existed
+              : > "${WORK}/${side}.mod"
+            fi
+          done
 
       - name: Check the go directive did not move
         env:
           BASE_REF: ${{ github.event.pull_request.base.ref }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           LABELS: ${{ join(github.event.pull_request.labels.*.name, ' ') }}
+          WORK: ${{ runner.temp }}/go-directive
         run: |
-          hack/check-go-directive-policy.sh \
+          ./hack/check-go-directive-policy.sh \
             --base-ref "${BASE_REF}" \
-            --base-sha "${BASE_SHA}" \
-            --head-sha "${HEAD_SHA}" \
+            --base-go-mod "${WORK}/base.mod" \
+            --head-go-mod "${WORK}/head.mod" \
             --labels "${LABELS}"
