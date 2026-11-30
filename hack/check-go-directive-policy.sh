@@ -9,7 +9,11 @@
 # A security fix that cannot land without raising the directive is the one
 # exception. Such a PR carries the `kind/security` label, which Renovate adds to
 # its vulnerability alerts. The label is the contract: without it this fails, so
-# a reviewer who accepts the raise adds it deliberately.
+# a reviewer who accepts the raise adds it deliberately. The raise must keep the
+# base branch's `godebug default=` pin unchanged when the base carries one: the
+# pin is what preserves the branch-cut GODEBUG defaults across the raise. A base
+# without a pin, a branch cut before the pin existed, has nothing to preserve
+# and is not required to grow one.
 #
 # This script reads two files and nothing else. The workflow fetches the
 # proposed head's go.mod as data and never checks the pull request out, so a
@@ -28,8 +32,8 @@
 #
 # Exit codes:
 #   0 - allowed: not a release branch, no go directive, no raise, a revert, or a kind/security PR
-#   1 - the go directive is raised on a release branch
-#   2 - usage error
+#   1 - the go directive is raised on a release branch, or a kind/security raise moved the godebug pin
+#   2 - usage or input error, e.g. a go.mod path that cannot be read
 
 set -euo pipefail
 
@@ -71,10 +75,27 @@ if [[ -z "${BASE_REF}" || -z "${BASE_GO_MOD}" || -z "${HEAD_GO_MOD}" ]]; then
     exit 2
 fi
 
+# A path that cannot be read is an input error, not a go.mod without a go
+# directive: the workflow always writes both files (empty when a side has no
+# Go module), so a missing or unreadable file means the invocation is wrong.
+for go_mod in "${BASE_GO_MOD}" "${HEAD_GO_MOD}"; do
+    if [[ ! -f "${go_mod}" || ! -r "${go_mod}" ]]; then
+        echo "Cannot read ${go_mod}: it must be a readable go.mod file." >&2
+        exit 2
+    fi
+done
+
 # Print the go directive of a go.mod file, or nothing.
 go_directive() {
     local file="$1"
     awk '$1 == "go" && $2 ~ /^[0-9]/ { print $2; exit }' "${file}" 2>/dev/null || true
+}
+
+# Print the godebug default= value of a go.mod file, or nothing.
+godebug_default() {
+    local file="$1"
+    awk '$1 == "godebug" && $2 ~ /^default=/ { print substr($2, length("default=") + 1); exit }' \
+        "${file}" 2>/dev/null || true
 }
 
 # True when $1 is a higher Go version than $2. Compares component by component,
@@ -132,8 +153,30 @@ if ! go_version_gt "${head_go}" "${base_go}"; then
 fi
 
 if [[ " ${LABELS} " == *" kind/security "* ]]; then
+    # The label allows the raise, not a semantics change: when the base carries
+    # a godebug default= pin, the raise must keep it unchanged, because that
+    # pin is what preserves the branch-cut GODEBUG defaults across the raise.
+    base_godebug=$(godebug_default "${BASE_GO_MOD}")
+    head_godebug=$(godebug_default "${HEAD_GO_MOD}")
+    if [[ -n "${base_godebug}" && "${head_godebug}" != "${base_godebug}" ]]; then
+        cat >&2 <<EOF
+The go directive is raised from ${base_go} to ${head_go} on ${BASE_REF} with
+kind/security, but the godebug default= pin moved from ${base_godebug} to
+${head_godebug:-removed}.
+
+The pin preserves the branch-cut GODEBUG defaults across a security-driven
+raise. Keep godebug default=${base_godebug} unchanged in this raise; move the
+pin itself on main, where the go directive is maintained.
+EOF
+
+        if [[ "${GITHUB_ACTIONS:-}" == "true" ]]; then
+            echo "::error title=Go directive policy::${BASE_REF}: this kind/security raise must keep godebug default=${base_godebug} unchanged." >&2
+        fi
+        exit 1
+    fi
+
     echo "The go directive is raised from ${base_go} to ${head_go} on ${BASE_REF}; allowed because this pull request carries kind/security."
-    echo "Confirm the security fix cannot land without it, and that the godebug default= pin still reflects the branch-cut semantics."
+    echo "Confirm the security fix cannot land without it; the godebug default= pin is unchanged (${base_godebug:-none on the base})."
     exit 0
 fi
 
