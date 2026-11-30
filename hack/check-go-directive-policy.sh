@@ -15,6 +15,13 @@
 # proposed head's go.mod as data and never checks the pull request out, so a
 # pull request cannot weaken the check that judges it.
 #
+# --base-ref is the branch the pull request targets, never its own head branch,
+# so a topic branch opened against main does not reach the comparison at all.
+# Only a pull request that targets a release branch is judged: main is where the
+# directive is maintained, and a raise parked on an intermediate branch is
+# caught later by the pull request that finally carries it into the release
+# branch, because that diff still contains it.
+#
 # Usage:
 #   hack/check-go-directive-policy.sh --base-ref BRANCH \
 #     --base-go-mod PATH --head-go-mod PATH [--labels "label label"]
@@ -98,6 +105,10 @@ go_version_gt() {
     return 1
 }
 
+# --base-ref is the target branch, so this only skips pull requests that target
+# main or a topic branch. A topic branch is not a loophole: whatever it carries
+# is still in the diff of the pull request that eventually targets the release
+# branch, and that pull request is judged here.
 if [[ "${BASE_REF}" != release-* ]]; then
     echo "Not a release branch (${BASE_REF}); the go directive may move here. Nothing to check."
     exit 0
