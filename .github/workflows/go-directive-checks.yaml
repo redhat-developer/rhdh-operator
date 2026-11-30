@@ -65,7 +65,8 @@ jobs:
               "+refs/pull/${PR_NUMBER}/head:refs/policy/head"
 
           # The policy is the default branch's copy, not the pull request's.
-          git show "refs/policy/trusted:hack/check-go-directive-policy.sh" > "${WORK}/check.sh"
+          git show "refs/policy/trusted:hack/check-go-directive-policy.sh" \
+            > "${WORK}/check-go-directive-policy.sh"
 
           for side in base head; do
             if git cat-file -e "refs/policy/${side}:go.mod" 2>/dev/null; then
@@ -82,7 +83,7 @@ jobs:
           LABELS: ${{ join(github.event.pull_request.labels.*.name, ' ') }}
           WORK: ${{ runner.temp }}/go-directive
         run: |
-          bash "${WORK}/check.sh" \
+          bash "${WORK}/check-go-directive-policy.sh" \
             --base-ref "${BASE_REF}" \
             --base-go-mod "${WORK}/base.mod" \
             --head-go-mod "${WORK}/head.mod" \
