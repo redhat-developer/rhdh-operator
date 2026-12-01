@@ -29,7 +29,8 @@ func TestDefaultConfigMapEnvFrom(t *testing.T) {
 		},
 	}
 
-	testObj := createBackstageTest(bs).withDefaultConfig(true).addToDefaultConfig("configmap-envs.yaml", "raw-cm-envs.yaml")
+	testObj := createBackstageTest(bs).withDefaultConfig(true).
+		addToDefaultConfig("configmap-envs.yaml", "raw-cm-envs.yaml")
 
 	model, err := InitObjects(context.TODO(), bs, testObj.externalConfig, platform.Default, testObj.scheme)
 
@@ -106,7 +107,8 @@ func TestDefaultAndSpecifiedConfigMapEnvFrom(t *testing.T) {
 		},
 	}
 
-	testObj := createBackstageTest(bs).withDefaultConfig(true).addToDefaultConfig("configmap-envs.yaml", "raw-cm-envs.yaml")
+	testObj := createBackstageTest(bs).withDefaultConfig(true).
+		addToDefaultConfig("configmap-envs.yaml", "raw-cm-envs.yaml")
 
 	testObj.externalConfig.ExtraEnvConfigMapKeys = map[string]DataObjectKeys{}
 	testObj.externalConfig.ExtraEnvConfigMapKeys["mapName"] = NewDataObjectKeys(map[string]string{"mapName": "ENV1"}, nil)
@@ -124,7 +126,7 @@ func TestDefaultAndSpecifiedConfigMapEnvFrom(t *testing.T) {
 
 }
 
-func TestSpecifiedCMEnvsWithContainers(t *testing.T) {
+func TestSpecifiedCMEnvsWithContainers(t *testing.T) { //nolint:dupl // parallel to the Secrets test
 
 	bs := *secretEnvsTestBackstage.DeepCopy()
 	bs.Spec.Application = &api.Application{
@@ -139,7 +141,8 @@ func TestSpecifiedCMEnvsWithContainers(t *testing.T) {
 		},
 	}
 
-	testObj := createBackstageTest(bs).withDefaultConfig(true).addToDefaultConfig("deployment.yaml", "multicontainer-deployment.yaml")
+	testObj := createBackstageTest(bs).withDefaultConfig(true).
+		addToDefaultConfig("deployment.yaml", "multicontainer-deployment.yaml")
 	testObj.externalConfig.ExtraEnvSecretKeys = map[string]DataObjectKeys{}
 	testObj.externalConfig.ExtraEnvSecretKeys["cmName"] = NewDataObjectKeys(map[string]string{"cmName": "ENV1"}, nil)
 
@@ -167,7 +170,8 @@ func TestSpecifiedCMEnvsWithContainers(t *testing.T) {
 	// check *
 	bs.Spec.Application.ExtraEnvs.ConfigMaps[0].Containers = []string{"*"}
 
-	testObj = createBackstageTest(bs).withDefaultConfig(true).addToDefaultConfig("deployment.yaml", "multicontainer-deployment.yaml")
+	testObj = createBackstageTest(bs).withDefaultConfig(true).
+		addToDefaultConfig("deployment.yaml", "multicontainer-deployment.yaml")
 	testObj.externalConfig.ExtraEnvSecretKeys = map[string]DataObjectKeys{}
 	testObj.externalConfig.ExtraEnvSecretKeys["cmName"] = NewDataObjectKeys(map[string]string{"cmName": "ENV1"}, nil)
 
@@ -220,7 +224,8 @@ func TestMultiObjectConfigMapEnvsInDefaultConfig(t *testing.T) {
 		},
 	}
 
-	testObj := createBackstageTest(bs).withDefaultConfig(true).addToDefaultConfig("configmap-envs.yaml", "multi-cm-envs.yaml")
+	testObj := createBackstageTest(bs).withDefaultConfig(true).
+		addToDefaultConfig("configmap-envs.yaml", "multi-cm-envs.yaml")
 
 	model, err := InitObjects(context.TODO(), bs, testObj.externalConfig, platform.Default, testObj.scheme)
 
@@ -271,8 +276,12 @@ func TestMultiObjectConfigMapEnvsInSpec(t *testing.T) {
 	testObj := createBackstageTest(bs).withDefaultConfig(true)
 
 	testObj.externalConfig.ExtraEnvConfigMapKeys = map[string]DataObjectKeys{}
-	testObj.externalConfig.ExtraEnvConfigMapKeys["cm1"] = NewDataObjectKeys(map[string]string{"ENV1": "value1", "ENV2": "value2"}, nil)
-	testObj.externalConfig.ExtraEnvConfigMapKeys["cm2"] = NewDataObjectKeys(map[string]string{"ENV3": "value3", "ENV4": "value4"}, nil)
+	testObj.externalConfig.ExtraEnvConfigMapKeys["cm1"] = NewDataObjectKeys(
+		map[string]string{"ENV1": "value1", "ENV2": "value2"}, nil,
+	)
+	testObj.externalConfig.ExtraEnvConfigMapKeys["cm2"] = NewDataObjectKeys(
+		map[string]string{"ENV3": "value3", "ENV4": "value4"}, nil,
+	)
 
 	model, err := InitObjects(context.TODO(), bs, testObj.externalConfig, platform.Default, testObj.scheme)
 

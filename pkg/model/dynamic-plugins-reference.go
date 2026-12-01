@@ -27,8 +27,11 @@ var (
 //     Example: ref://backstage-plugin-catalog → oci://quay.io/rhdh/backstage-plugin-catalog@sha256:abc123
 //   - oci://...{{inherit}}: Inherits version/digest from base plugins matching by name.
 //     The registry/path in the user URL is ignored - only the plugin name matters.
-//     Example: oci://any-registry/backstage-plugin-catalog:{{inherit}} → oci://quay.io/rhdh/backstage-plugin-catalog@sha256:abc123
-//     User can override !plugin-path: oci://x/plugin:{{inherit}}!custom-path → uses custom-path instead of base's path
+//
+// Example: oci://any-registry/backstage-plugin-catalog:{{inherit}} →
+// oci://quay.io/rhdh/backstage-plugin-catalog@sha256:abc123
+//
+//	User can override !plugin-path: oci://x/plugin:{{inherit}}!custom-path → uses custom-path instead of base's path
 //
 // Direct links (no resolution needed):
 //   - oci://...: OCI image reference
@@ -66,7 +69,10 @@ func resolveReferences(plugins []DynaPlugin, basePlugins []DynaPlugin, allowUnre
 			if allowUnresolved {
 				continue
 			}
-			return nil, fmt.Errorf("unsupported package URL format %q: must start with oci://, https://, http://, ./ or use ref:// for catalog lookup", plugin.Package)
+			return nil, fmt.Errorf(
+				"unsupported package URL format %q: must start with oci://, https://, http://, ./ or use ref:// for catalog lookup",
+				plugin.Package,
+			)
 		}
 
 		if err != nil {
@@ -121,7 +127,10 @@ func resolveInheritReference(packageURL string, basePlugins []DynaPlugin) (strin
 		}
 		if plugin.Name() == pluginName {
 			if !strings.HasPrefix(plugin.Package, ociPrefix) {
-				return "", fmt.Errorf("cannot resolve {{inherit}} reference: plugin %q has non-OCI package URL %q: %w", pluginName, plugin.Package, errPluginReferenceNonOCI)
+				return "", fmt.Errorf(
+					"cannot resolve {{inherit}} reference: plugin %q has non-OCI package URL %q: %w", pluginName, plugin.Package,
+					errPluginReferenceNonOCI,
+				)
 			}
 			fullURL := plugin.Package
 
@@ -161,7 +170,10 @@ func resolveRefReference(packageURL string, basePlugins []DynaPlugin) (string, e
 		}
 		if plugin.Name() == refName {
 			if !strings.HasPrefix(plugin.Package, ociPrefix) {
-				return "", fmt.Errorf("cannot resolve ref:// reference: plugin %q has non-OCI package URL %q: %w", refName, plugin.Package, errPluginReferenceNonOCI)
+				return "", fmt.Errorf(
+					"cannot resolve ref:// reference: plugin %q has non-OCI package URL %q: %w", refName, plugin.Package,
+					errPluginReferenceNonOCI,
+				)
 			}
 			return plugin.Package, nil
 		}

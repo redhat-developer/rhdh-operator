@@ -40,7 +40,9 @@ func (p *SecretFiles) GetKey() string {
 	return SecretFilesKey
 }
 
-func (p *SecretFiles) addToModel(model *BackstageModel, backstage api.Backstage, config runtime.Object, scheme *runtime.Scheme) error {
+func (p *SecretFiles) addToModel(
+	model *BackstageModel, backstage api.Backstage, config runtime.Object, scheme *runtime.Scheme,
+) error {
 	p.model = model
 	if config != nil {
 		p.secrets = config.(*multiobject.MultiObject)
@@ -73,8 +75,10 @@ func (p *SecretFiles) updateAndValidate(backstage api.Backstage, scheme *runtime
 
 			keys := append(utils.SortedKeys(secret.Data), utils.SortedKeys(secret.StringData)...)
 			mountPath, subPath, fileName := deployment.getDefConfigMountPath(item)
-			err := deployment.mountFilesFrom(containersFilter{annotation: item.GetAnnotations()[ContainersAnnotation]}, SecretObjectKind,
-				item.GetName(), mountPath, fileName, subPath != "", keys)
+			err := deployment.mountFilesFrom(
+				containersFilter{annotation: item.GetAnnotations()[ContainersAnnotation]}, SecretObjectKind, item.GetName(),
+				mountPath, fileName, subPath != "", keys,
+			)
 			if err != nil {
 				return fmt.Errorf("failed to add files from secret %s: %w", item.GetName(), err)
 			}
@@ -82,7 +86,8 @@ func (p *SecretFiles) updateAndValidate(backstage api.Backstage, scheme *runtime
 	}
 
 	// Process secrets from CR spec (formerly addExternalConfig)
-	if backstage.Spec.Application != nil && backstage.Spec.Application.ExtraFiles != nil && backstage.Spec.Application.ExtraFiles.Secrets != nil {
+	if backstage.Spec.Application != nil && backstage.Spec.Application.ExtraFiles != nil &&
+		backstage.Spec.Application.ExtraFiles.Secrets != nil {
 		for _, specSec := range backstage.Spec.Application.ExtraFiles.Secrets {
 
 			if specSec.MountPath == "" && specSec.Key == "" {

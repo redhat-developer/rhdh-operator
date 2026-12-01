@@ -54,7 +54,8 @@ func DeploymentName(backstageName string) string {
 	return utils.GenerateRuntimeObjectName(backstageName, "backstage")
 }
 
-// BackstageContainerIndex returns the index of backstage container in from deployment.spec.template.spec.containers array
+// BackstageContainerIndex returns the index of backstage container in from
+// deployment.spec.template.spec.containers array
 func BackstageContainerIndex(bsdPod *corev1.PodSpec) int {
 	for i, c := range bsdPod.Containers {
 		if c.Name == BackstageContainerName() {
@@ -79,7 +80,9 @@ func (b *BackstageDeployment) GetKey() string {
 }
 
 // implementation of RuntimeObject interface
-func (b *BackstageDeployment) addToModel(model *BackstageModel, backstage api.Backstage, config runtime.Object, scheme *runtime.Scheme) error {
+func (b *BackstageDeployment) addToModel(
+	model *BackstageModel, backstage api.Backstage, config runtime.Object, scheme *runtime.Scheme,
+) error {
 	// Set the deployment from config parameter if not nil
 	if config != nil {
 		var err error
@@ -119,7 +122,9 @@ func (b *BackstageDeployment) addToModel(model *BackstageModel, backstage api.Ba
 		idpImage := os.Getenv(InstallDpImageEnvVar)
 		if dpProcessing && i >= 0 {
 			if idpImage == "" {
-				return fmt.Errorf("%s environment variable is required when operator dynamic plugins processing is enabled", InstallDpImageEnvVar)
+				return fmt.Errorf(
+					"%s environment variable is required when operator dynamic plugins processing is enabled", InstallDpImageEnvVar,
+				)
 			}
 			b.podSpec().InitContainers[i].Image = idpImage
 			b.podSpec().InitContainers[i].Command = []string{}
@@ -142,7 +147,7 @@ func (b *BackstageDeployment) addToModel(model *BackstageModel, backstage api.Ba
 // implementation of RuntimeObject interface
 func (b *BackstageDeployment) updateAndValidate(backstage api.Backstage, _ *runtime.Scheme) error {
 
-	//DbSecret
+	// DbSecret
 	var err error
 	if backstage.Spec.IsAuthSecretSpecified() {
 		err = b.addEnvVarsFrom(containersFilter{}, SecretObjectKind, backstage.Spec.Database.AuthSecretName, "")
@@ -175,7 +180,9 @@ func (b *BackstageDeployment) idle() {
 
 func (b *BackstageDeployment) setMetaInfo(backstage api.Backstage, scheme *runtime.Scheme) {
 	b.deployable.GetObject().SetName(DeploymentName(backstage.Name))
-	utils.GenerateLabel(&b.deployable.PodObjectMeta().Labels, BackstageAppLabel, utils.BackstageAppLabelValue(backstage.Name))
+	utils.GenerateLabel(
+		&b.deployable.PodObjectMeta().Labels, BackstageAppLabel, utils.BackstageAppLabelValue(backstage.Name),
+	)
 
 	b.deployable.SpecSelector().MatchLabels[BackstageAppLabel] = utils.BackstageAppLabelValue(backstage.Name)
 	setMetaInfo(b.deployable.GetObject(), backstage, scheme)
@@ -201,8 +208,8 @@ func (b *BackstageDeployment) containerByName(name string) *corev1.Container {
 }
 
 func (b *BackstageDeployment) allContainers() []string {
-	containers := []string{}
 	spec := b.podSpec()
+	containers := make([]string, 0, len(spec.Containers)+len(spec.InitContainers))
 	for _, c := range spec.Containers {
 		containers = append(containers, c.Name)
 	}
@@ -374,16 +381,21 @@ func (b *BackstageDeployment) setOrAppendEnvVar(container *corev1.Container, nam
 	container.Env = append(container.Env, corev1.EnvVar{Name: name, Value: value})
 }
 
-// MountFilesFrom adds Volume to specified podSpec and related VolumeMounts to specified belonging to this podSpec container
+// MountFilesFrom adds Volume to specified podSpec and related VolumeMounts to specified
+// belonging to this podSpec container
 // from ConfigMap or Secret volume source
 // containers - array of containers to add VolumeMount(s) to
 // kind - kind of source, can be ConfigMap or Secret
 // objectName - name of source object
 // mountPath - mount path, default one or  as it specified in BackstageCR.spec.Application.AppConfig|ExtraFiles
 // fileName - file name which fits one of the object's key, otherwise error will be returned.
-// withSubPath - if true will be mounted file-by-file with subpath, otherwise will be mounted as directory to specified path
+// withSubPath - if true will be mounted file-by-file with subpath, otherwise will be
+// mounted as directory to specified path
 // dataKeys - keys for ConfigMap/Secret data
-func (b *BackstageDeployment) mountFilesFrom(containersFilter containersFilter, kind ObjectKind, objectName, mountPath, fileName string, withSubPath bool, dataKeys []string) error {
+func (b *BackstageDeployment) mountFilesFrom(
+	containersFilter containersFilter, kind ObjectKind, objectName, mountPath, fileName string, withSubPath bool,
+	dataKeys []string,
+) error {
 
 	containers, err := containersFilter.getContainers(b)
 	if err != nil {
@@ -427,7 +439,12 @@ func (b *BackstageDeployment) mountFilesFrom(containersFilter containersFilter, 
 				}
 			}
 		} else {
-			mountsToAdd = []corev1.VolumeMount{{Name: volName, MountPath: filepath.Join(mountPath, fileName), SubPath: fileName, ReadOnly: true}}
+			mountsToAdd = []corev1.VolumeMount{{
+				Name:      volName,
+				MountPath: filepath.Join(mountPath, fileName),
+				SubPath:   fileName,
+				ReadOnly:  true,
+			}}
 		}
 
 		// Replace or append
@@ -459,7 +476,9 @@ func (b *BackstageDeployment) mountFilesFrom(containersFilter containersFilter, 
 // kind - kind of source, can be ConfigMap or Secret
 // objectName - name of source object
 // varName - name of env variable
-func (b *BackstageDeployment) addEnvVarsFrom(containersFilter containersFilter, kind ObjectKind, objectName, varName string) error {
+func (b *BackstageDeployment) addEnvVarsFrom(
+	containersFilter containersFilter, kind ObjectKind, objectName, varName string,
+) error {
 
 	containers, err := containersFilter.getContainers(b)
 	if err != nil {

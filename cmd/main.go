@@ -91,10 +91,15 @@ func main() {
 	flag.StringVar(&metricsCertName, "metrics-cert-name", "tls.crt",
 		"The name of the metrics server certificate file.")
 	flag.StringVar(&metricsCertKey, "metrics-cert-key", "tls.key", "The name of the metrics server key file.")
-	flag.BoolVar(&enableCacheLabelFilter, "enable-cache-label-filter", os.Getenv("ENABLE_CACHE_LABEL_FILTER") == "true",
-		"If set, the cache will only store Secrets and ConfigMaps with the label 'rhdh.redhat.com/external-config=true'. This reduces memory consumption. Can also be set via ENABLE_CACHE_LABEL_FILTER env var.")
-	flag.BoolVar(&disableCatalogController, "disable-catalog-controller", os.Getenv("DISABLE_CATALOG_CONTROLLER") == "true",
-		"If set, the DevHubPluginCatalog controller will not be started. Useful for local development. Can also be set via DISABLE_CATALOG_CONTROLLER env var.")
+	flag.BoolVar(&enableCacheLabelFilter, "enable-cache-label-filter",
+		os.Getenv("ENABLE_CACHE_LABEL_FILTER") == "true", //nolint:goconst // not a shared constant
+		"If set, the cache will only store Secrets and ConfigMaps with the label "+
+			"'rhdh.redhat.com/external-config=true'. This reduces memory consumption. "+
+			"Can also be set via ENABLE_CACHE_LABEL_FILTER env var.")
+	flag.BoolVar(&disableCatalogController, "disable-catalog-controller",
+		os.Getenv("DISABLE_CATALOG_CONTROLLER") == "true",
+		"If set, the DevHubPluginCatalog controller will not be started. "+
+			"Useful for local development. Can also be set via DISABLE_CATALOG_CONTROLLER env var.")
 
 	opts := zap.Options{
 		Development: true,
@@ -120,7 +125,8 @@ func main() {
 		os.Exit(1)
 	}
 
-	tlsSecurityProfileSpec, tlsAdherence, tlsConfig, unsupportedCiphers, err := getTLSProfileConfig(ctx, restConfig, plf.IsOpenshift())
+	tlsSecurityProfileSpec, tlsAdherence, tlsConfig,
+		unsupportedCiphers, err := getTLSProfileConfig(ctx, restConfig, plf.IsOpenshift())
 	if err != nil {
 		setupLog.Error(err, "unable to get TLS profile config")
 		os.Exit(1)
@@ -409,8 +415,10 @@ func setupTLSProfileWatcher(
 			setupLog.Info("TLS profile changed, shutting down to reload", "old", oldTLSProfileSpec, "new", newTLSProfileSpec)
 			cancel()
 		},
-		OnAdherencePolicyChange: func(_ context.Context, oldTLSAdherencePolicy, newTLSAdherencePolicy configv1.TLSAdherencePolicy) {
-			setupLog.Info("TLS adherence policy changed, shutting down to reload", "old", oldTLSAdherencePolicy, "new", newTLSAdherencePolicy)
+		OnAdherencePolicyChange: func(_ context.Context, oldTLSAdherencePolicy,
+			newTLSAdherencePolicy configv1.TLSAdherencePolicy) {
+			setupLog.Info("TLS adherence policy changed, shutting down to reload",
+				"old", oldTLSAdherencePolicy, "new", newTLSAdherencePolicy)
 			cancel()
 		},
 	}).SetupWithManager(mgr)

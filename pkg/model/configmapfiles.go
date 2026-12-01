@@ -39,7 +39,9 @@ func (p *ConfigMapFiles) GetKey() string {
 	return ConfigMapFilesKey
 }
 
-func (p *ConfigMapFiles) addToModel(model *BackstageModel, backstage api.Backstage, config runtime.Object, scheme *runtime.Scheme) error {
+func (p *ConfigMapFiles) addToModel(
+	model *BackstageModel, backstage api.Backstage, config runtime.Object, scheme *runtime.Scheme,
+) error {
 	p.model = model
 	if config != nil {
 		p.ConfigMaps = config.(*multiobject.MultiObject)
@@ -69,8 +71,10 @@ func (p *ConfigMapFiles) updateAndValidate(backstage api.Backstage, scheme *runt
 
 			keys := append(utils.SortedKeys(cm.Data), utils.SortedKeys(cm.BinaryData)...)
 			mountPath, subPath, fileName := deployment.getDefConfigMountPath(cm)
-			err := deployment.mountFilesFrom(containersFilter{annotation: cm.GetAnnotations()[ContainersAnnotation]}, ConfigMapObjectKind,
-				cm.Name, mountPath, fileName, subPath != "", keys)
+			err := deployment.mountFilesFrom(
+				containersFilter{annotation: cm.GetAnnotations()[ContainersAnnotation]}, ConfigMapObjectKind, cm.Name, mountPath,
+				fileName, subPath != "", keys,
+			)
 
 			if err != nil {
 				return fmt.Errorf("failed to add files from configmap %s: %w", cm.Name, err)
@@ -79,7 +83,8 @@ func (p *ConfigMapFiles) updateAndValidate(backstage api.Backstage, scheme *runt
 	}
 
 	// Process configmaps from CR spec (formerly addExternalConfig)
-	if backstage.Spec.Application != nil && backstage.Spec.Application.ExtraFiles != nil && backstage.Spec.Application.ExtraFiles.ConfigMaps != nil {
+	if backstage.Spec.Application != nil && backstage.Spec.Application.ExtraFiles != nil &&
+		backstage.Spec.Application.ExtraFiles.ConfigMaps != nil {
 		for _, specCm := range backstage.Spec.Application.ExtraFiles.ConfigMaps {
 
 			mp, wSubpath := deployment.mountPath(specCm.MountPath, specCm.Key, backstage.Spec.Application.ExtraFiles.MountPath)

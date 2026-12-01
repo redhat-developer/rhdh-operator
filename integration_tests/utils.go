@@ -44,7 +44,7 @@ func generateConfigMap(
 
 func generateSecret(
 	ctx context.Context, k8sClient client.Client, name, namespace string,
-	data, labels, annotations map[string]string,
+	data, labels, annotations map[string]string, //nolint:unparam // kept for future tests that need metadata
 ) string {
 	Expect(k8sClient.Create(ctx, &corev1.Secret{
 		ObjectMeta: metav1.ObjectMeta{
@@ -68,7 +68,7 @@ func readTestYamlFile(name string) string {
 
 func executeRemoteCommand(
 	ctx context.Context, podNamespace, podName, container, command string,
-) (string, string, error) {
+) (string, string, error) { //nolint:unparam // stderr kept for future debugging
 	kubeCfg := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(
 		clientcmd.NewDefaultClientConfigLoadingRules(),
 		&clientcmd.ConfigOverrides{},

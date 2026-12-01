@@ -222,7 +222,8 @@ func (f *NPMFetcher) resolveLatestVersion(ctx context.Context, name string) (str
 }
 
 // getVersionMetadata gets the tarball URL and integrity for a specific version
-func (f *NPMFetcher) getVersionMetadata(ctx context.Context, name, version string) (tarballURL, integrity string, err error) {
+func (f *NPMFetcher) getVersionMetadata(ctx context.Context,
+	name, version string) (tarballURL, integrity string, err error) {
 	// Use version-specific endpoint to avoid grepping through full package doc
 	versionURL := fmt.Sprintf("%s/%s/%s", f.registryURL, name, version)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, versionURL, nil)

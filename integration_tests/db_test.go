@@ -49,7 +49,7 @@ var _ = When("create backstage with CR configured", func() {
 				types.NamespacedName{Namespace: ns, Name: fmt.Sprintf("backstage-psql-%s", backstageName)},
 				&appsv1.StatefulSet{})
 			g.Expect(err).Should(HaveOccurred())
-			g.Expect(errors.IsNotFound(err))
+			g.Expect(errors.IsNotFound(err)).To(BeTrue())
 
 			By("Checking if Deployment was successfully created in the reconciliation")
 			_, err = backstageDeployment(ctx, k8sClient, ns, backstageName)
@@ -70,7 +70,7 @@ var _ = When("create backstage with CR configured", func() {
 				types.NamespacedName{Namespace: ns, Name: fmt.Sprintf("backstage-psql-%s", backstageName)},
 				&appsv1.StatefulSet{})
 			g.Expect(err).Should(HaveOccurred())
-			g.Expect(errors.IsNotFound(err))
+			g.Expect(errors.IsNotFound(err)).To(BeTrue())
 
 			By("Checking if Deployment was successfully created in the reconciliation")
 			_, err = backstageDeployment(ctx, k8sClient, ns, backstageName)
