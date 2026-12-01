@@ -491,3 +491,158 @@ plugins:
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "cannot resolve {{inherit}} reference")
 }
+
+func TestValidatePackageURLSecurity(t *testing.T) {
+	tests := []struct {
+		name        string
+		packageURL  string
+		pluginName  string
+		envValue    string
+		expectError bool
+		errorMsg    string
+	}{
+		{
+			name:        "file: URL blocked by default",
+			packageURL:  "file:/tmp/plugin.tgz",
+			pluginName:  "test-plugin",
+			envValue:    "",
+			expectError: true,
+			errorMsg:    "file: URL",
+		},
+		{
+			name:        "file: URL allowed with env var",
+			packageURL:  "file:/tmp/plugin.tgz",
+			pluginName:  "test-plugin",
+			envValue:    "true",
+			expectError: false,
+		},
+		{
+			name:        "http:// URL blocked by default",
+			packageURL:  "http://example.com/plugin.tgz",
+			pluginName:  "test-plugin",
+			envValue:    "",
+			expectError: true,
+			errorMsg:    "http:// URL",
+		},
+		{
+			name:        "http:// URL allowed with env var",
+			packageURL:  "http://example.com/plugin.tgz",
+			pluginName:  "test-plugin",
+			envValue:    "true",
+			expectError: false,
+		},
+		{
+			name:        "https:// URL always allowed",
+			packageURL:  "https://example.com/plugin.tgz",
+			pluginName:  "test-plugin",
+			envValue:    "",
+			expectError: false,
+		},
+		{
+			name:        "oci:// URL always allowed",
+			packageURL:  "oci://quay.io/plugin@sha256:abc",
+			pluginName:  "test-plugin",
+			envValue:    "",
+			expectError: false,
+		},
+		{
+			name:        "./ URL always allowed",
+			packageURL:  "./dynamic-plugins/dist/plugin",
+			pluginName:  "test-plugin",
+			envValue:    "",
+			expectError: false,
+		},
+		{
+			name:        "npm package always allowed",
+			packageURL:  "@backstage/plugin-catalog",
+			pluginName:  "test-plugin",
+			envValue:    "",
+			expectError: false,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("ALLOW_INSECURE_PACKAGE_URLS", tt.envValue)
+
+			err := validatePackageURLSecurity(tt.packageURL, tt.pluginName)
+
+			if tt.expectError {
+				assert.Error(t, err)
+				assert.Contains(t, err.Error(), tt.errorMsg)
+				assert.Contains(t, err.Error(), tt.pluginName)
+			} else {
+				assert.NoError(t, err)
+			}
+		})
+	}
+}
+
+func TestResolveReferencesWithSecurityValidation(t *testing.T) {
+	basePlugins := []DynaPlugin{
+		{Package: "oci://quay.io/rhdh/plugin-a@sha256:abc123"},
+	}
+
+	tests := []struct {
+		name        string
+		plugins     []DynaPlugin
+		envValue    string
+		expectError bool
+		errorMsg    string
+	}{
+		{
+			name: "file: URL rejected in resolved plugins",
+			plugins: []DynaPlugin{
+				{Package: "file:/tmp/plugin.tgz"},
+			},
+			envValue:    "",
+			expectError: true,
+			errorMsg:    "file: URL",
+		},
+		{
+			name: "http:// URL rejected in resolved plugins",
+			plugins: []DynaPlugin{
+				{Package: "http://example.com/plugin.tgz"},
+			},
+			envValue:    "",
+			expectError: true,
+			errorMsg:    "http:// URL",
+		},
+		{
+			name: "file: and http:// allowed with env var",
+			plugins: []DynaPlugin{
+				{Package: "file:/tmp/plugin.tgz"},
+				{Package: "http://example.com/plugin.tgz"},
+			},
+			envValue:    "true",
+			expectError: false,
+		},
+		{
+			name: "safe URLs pass validation",
+			plugins: []DynaPlugin{
+				{Package: "oci://quay.io/plugin@sha256:abc"},
+				{Package: "https://example.com/plugin.tgz"},
+				{Package: "./dynamic-plugins/dist/plugin"},
+			},
+			envValue:    "",
+			expectError: false,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("ALLOW_INSECURE_PACKAGE_URLS", tt.envValue)
+
+			_, err := resolveReferences(tt.plugins, basePlugins, false)
+
+			if tt.expectError {
+				assert.Error(t, err)
+				if tt.errorMsg != "" {
+					assert.Contains(t, err.Error(), tt.errorMsg)
+				}
+			} else {
+				assert.NoError(t, err)
+			}
+		})
+	}
+}

@@ -3,6 +3,7 @@ package model
 import (
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 )
 
@@ -12,11 +13,28 @@ const ociPrefix = "oci://"
 const httpsPrefix = "https://"
 const httpPrefix = "http://"
 const localPrefix = "./"
+const filePrefix = "file:"
 
 var (
 	errPluginReferenceNotFound = errors.New("plugin not found in default plugins")
 	errPluginReferenceNonOCI   = errors.New("only OCI references are supported")
 )
+
+// validatePackageURLSecurity checks if a package URL uses insecure schemes (file: or http://).
+// Returns an error if the URL is insecure and ALLOW_INSECURE_PACKAGE_URLS is not set to "true".
+func validatePackageURLSecurity(packageURL string, pluginName string) error {
+	allowInsecure := os.Getenv("ALLOW_INSECURE_PACKAGE_URLS") == "true"
+
+	if strings.HasPrefix(packageURL, filePrefix) && !allowInsecure {
+		return fmt.Errorf("plugin %q uses file: URL (%q) which is not allowed in production. file: URLs lack integrity verification and provenance. Use oci:// or https:// with integrity hash instead. For development/testing only, set ALLOW_INSECURE_PACKAGE_URLS=true in the operator deployment", pluginName, packageURL)
+	}
+
+	if strings.HasPrefix(packageURL, httpPrefix) && !allowInsecure {
+		return fmt.Errorf("plugin %q uses http:// URL (%q) which is not allowed in production. http:// URLs are vulnerable to man-in-the-middle attacks. Use https:// or oci:// instead. For development/testing only, set ALLOW_INSECURE_PACKAGE_URLS=true in the operator deployment", pluginName, packageURL)
+	}
+
+	return nil
+}
 
 // resolveReferences resolves all reference types in plugin package URLs.
 //
@@ -31,10 +49,13 @@ var (
 //     User can override !plugin-path: oci://x/plugin:{{inherit}}!custom-path → uses custom-path instead of base's path
 //
 // Direct links (no resolution needed):
-//   - oci://...: OCI image reference
-//   - https://...: HTTPS URL to plugin archive
-//   - http://...: HTTP URL to plugin archive
-//   - ./path: Local filesystem path
+//   - oci://...: OCI image reference (RECOMMENDED for production - digest-pinned)
+//   - https://...: HTTPS URL to plugin archive (recommended with integrity hash)
+//   - ./path: Local filesystem path (pre-bundled plugins in container image)
+//
+// Development/testing only (requires ALLOW_INSECURE_PACKAGE_URLS=true):
+//   - http://...: HTTP URL to plugin archive (INSECURE - vulnerable to MITM attacks)
+//   - file:...: Absolute filesystem path (INSECURE - no integrity verification)
 //
 // When allowUnresolved is true, references without a matching inline OCI package
 // are left for the script to resolve from included files. Formats supported only
@@ -78,6 +99,17 @@ func resolveReferences(plugins []DynaPlugin, basePlugins []DynaPlugin, allowUnre
 		plugin.Package = packageURL
 	}
 
+	// Validate package URL security (file: and http:// require ALLOW_INSECURE_PACKAGE_URLS=true)
+	for i := range resolved {
+		plugin := &resolved[i]
+		if plugin.Package == "" {
+			continue
+		}
+		if err := validatePackageURLSecurity(plugin.Package, plugin.Name()); err != nil {
+			return nil, err
+		}
+	}
+
 	return resolved, nil
 }
 
@@ -86,7 +118,8 @@ func (p *DynaPlugin) IsDirectLink() bool {
 	return strings.HasPrefix(p.Package, ociPrefix) ||
 		strings.HasPrefix(p.Package, httpsPrefix) ||
 		strings.HasPrefix(p.Package, httpPrefix) ||
-		strings.HasPrefix(p.Package, localPrefix)
+		strings.HasPrefix(p.Package, localPrefix) ||
+		strings.HasPrefix(p.Package, filePrefix)
 }
 
 // resolveInheritReference resolves a single {{inherit}} reference by looking up plugin by name.

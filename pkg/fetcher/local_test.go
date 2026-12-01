@@ -168,6 +168,8 @@ func TestCopyDir_DeepNesting(t *testing.T) {
 // ============================================================================
 
 func TestFetcher_FileProtocol_AbsolutePath(t *testing.T) {
+	t.Setenv("ALLOW_INSECURE_PACKAGE_URLS", "true")
+
 	// Create source directory with plugin files
 	srcDir := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(srcDir, "package.json"), []byte(`{"name": "test-plugin"}`), 0644))
@@ -185,6 +187,8 @@ func TestFetcher_FileProtocol_AbsolutePath(t *testing.T) {
 }
 
 func TestFetcher_FileProtocol_TripleSlash(t *testing.T) {
+	t.Setenv("ALLOW_INSECURE_PACKAGE_URLS", "true")
+
 	// Create source directory
 	srcDir := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(srcDir, "plugin.js"), []byte("// plugin"), 0644))
@@ -201,6 +205,8 @@ func TestFetcher_FileProtocol_TripleSlash(t *testing.T) {
 }
 
 func TestFetcher_FileProtocol_RelativePath(t *testing.T) {
+	t.Setenv("ALLOW_INSECURE_PACKAGE_URLS", "true")
+
 	// Create source directory in current working directory
 	srcDir, err := os.MkdirTemp(".", "test-plugin-*")
 	require.NoError(t, err)
@@ -219,6 +225,8 @@ func TestFetcher_FileProtocol_RelativePath(t *testing.T) {
 }
 
 func TestFetcher_FileProtocol_SingleFile(t *testing.T) {
+	t.Setenv("ALLOW_INSECURE_PACKAGE_URLS", "true")
+
 	srcDir := t.TempDir()
 	srcFile := filepath.Join(srcDir, "plugin.tgz")
 	require.NoError(t, os.WriteFile(srcFile, []byte("tarball content"), 0644))
@@ -233,6 +241,8 @@ func TestFetcher_FileProtocol_SingleFile(t *testing.T) {
 }
 
 func TestFetcher_FileProtocol_NonexistentPath(t *testing.T) {
+	t.Setenv("ALLOW_INSECURE_PACKAGE_URLS", "true")
+
 	f := New()
 	destDir := t.TempDir()
 
