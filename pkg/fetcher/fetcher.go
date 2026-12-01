@@ -7,6 +7,8 @@ import (
 	"strings"
 )
 
+const trueValue = "true"
+
 // Fetcher downloads plugins/artifacts from various sources
 type Fetcher struct {
 	oci  *OCIFetcher
@@ -52,14 +54,19 @@ func (f *Fetcher) Fetch(ctx context.Context, url string, destDir string) error {
 // validatePackageURLSecurity validates that the URL scheme is allowed for production use.
 // file: and http:// schemes require ALLOW_INSECURE_PACKAGE_URLS=true.
 func validatePackageURLSecurity(url string) error {
-	allowInsecure := os.Getenv("ALLOW_INSECURE_PACKAGE_URLS") == "true"
+	allowInsecure := os.Getenv("ALLOW_INSECURE_PACKAGE_URLS") == trueValue
 
 	if strings.HasPrefix(url, "file:") && !allowInsecure {
-		return fmt.Errorf("file: URLs are not allowed in production (found %q). Set ALLOW_INSECURE_PACKAGE_URLS=true for development/testing only", url)
+		return fmt.Errorf(
+			"file: URLs are not allowed in production (found %q). "+
+				"Set ALLOW_INSECURE_PACKAGE_URLS=true for development/testing only", url)
 	}
 
 	if strings.HasPrefix(url, "http://") && !allowInsecure {
-		return fmt.Errorf("http:// URLs are not allowed in production (found %q). Use https:// or oci:// instead. Set ALLOW_INSECURE_PACKAGE_URLS=true for development/testing only", url)
+		return fmt.Errorf(
+			"http:// URLs are not allowed in production (found %q). "+
+				"Use https:// or oci:// instead. "+
+				"Set ALLOW_INSECURE_PACKAGE_URLS=true for development/testing only", url)
 	}
 
 	return nil

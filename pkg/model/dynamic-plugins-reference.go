@@ -14,6 +14,7 @@ const httpsPrefix = "https://"
 const httpPrefix = "http://"
 const localPrefix = "./"
 const filePrefix = "file:"
+const trueValue = "true"
 
 var (
 	errPluginReferenceNotFound = errors.New("plugin not found in default plugins")
@@ -23,14 +24,24 @@ var (
 // validatePackageURLSecurity checks if a package URL uses insecure schemes (file: or http://).
 // Returns an error if the URL is insecure and ALLOW_INSECURE_PACKAGE_URLS is not set to "true".
 func validatePackageURLSecurity(packageURL string, pluginName string) error {
-	allowInsecure := os.Getenv("ALLOW_INSECURE_PACKAGE_URLS") == "true"
+	allowInsecure := os.Getenv("ALLOW_INSECURE_PACKAGE_URLS") == trueValue
 
 	if strings.HasPrefix(packageURL, filePrefix) && !allowInsecure {
-		return fmt.Errorf("plugin %q uses file: URL (%q) which is not allowed in production. file: URLs lack integrity verification and provenance. Use oci:// or https:// with integrity hash instead. For development/testing only, set ALLOW_INSECURE_PACKAGE_URLS=true in the operator deployment", pluginName, packageURL)
+		return fmt.Errorf(
+			"plugin %q uses file: URL (%q) which is not allowed in production. "+
+				"file: URLs lack integrity verification and provenance. "+
+				"Use oci:// or https:// with integrity hash instead. "+
+				"For development/testing only, set ALLOW_INSECURE_PACKAGE_URLS=true in the operator deployment",
+			pluginName, packageURL)
 	}
 
 	if strings.HasPrefix(packageURL, httpPrefix) && !allowInsecure {
-		return fmt.Errorf("plugin %q uses http:// URL (%q) which is not allowed in production. http:// URLs are vulnerable to man-in-the-middle attacks. Use https:// or oci:// instead. For development/testing only, set ALLOW_INSECURE_PACKAGE_URLS=true in the operator deployment", pluginName, packageURL)
+		return fmt.Errorf(
+			"plugin %q uses http:// URL (%q) which is not allowed in production. "+
+				"http:// URLs are vulnerable to man-in-the-middle attacks. "+
+				"Use https:// or oci:// instead. "+
+				"For development/testing only, set ALLOW_INSECURE_PACKAGE_URLS=true in the operator deployment",
+			pluginName, packageURL)
 	}
 
 	return nil
