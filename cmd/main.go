@@ -218,7 +218,7 @@ func main() {
 		})
 	}
 
-	pprofAddr := os.Getenv("PPROF_BIND_ADDRESS")
+	pprofAddr := pprofBindAddress()
 
 	mgrOpts := ctrl.Options{
 		Scheme:                 scheme,
@@ -428,4 +428,8 @@ func getOperatorNamespace() string {
 		return string(data)
 	}
 	return "rhdh-operator"
+}
+
+func pprofBindAddress() string {
+	return os.Getenv("PPROF_BIND_ADDRESS")
 }
