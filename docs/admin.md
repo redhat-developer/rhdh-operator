@@ -56,6 +56,127 @@ It has to be re-applied to the controller's container after being reconciled by 
 ### Recommended Namespace for Operator Installation
 It is recommended to deploy the Backstage Operator in a dedicated default namespace `backstage-system`. The cluster administrator can restrict access to the operator resources through RoleBindings or ClusterRoleBindings. On OpenShift, you can choose to deploy the operator in the `openshift-operators` namespace instead. However, you should keep in mind that the Backstage Operator shares the namespace with other operators and therefore any users who can create workloads in that namespace can get their privileges escalated from all operators' service accounts.
 
+## Security Considerations
+
+### Operator Namespace RBAC
+
+The operator namespace (rhdh-operator) should be treated as a **privileged administrative zone**. Write access to resources in this namespace can affect all Backstage instances cluster-wide.
+
+**Best Practices:**
+
+1. **Restrict write access to cluster administrators only**
+   - Application teams should **not** have edit rights in the operator namespace
+   - Use separate namespaces for deploying Backstage instances (where application teams have full control)
+   - Operator namespace access should be limited to platform/infrastructure teams
+
+2. **Critical resources to protect:**
+   - **Operator Deployment** - Controls operator behavior and configuration
+   - **ConfigMaps** (`default-config`, `plugin-deps`, `plugin-registry-mirror`) - Define default configuration and plugin sources for all instances
+   - **DevHubPluginCatalog CRs** - Define plugin catalogs merged into default configuration for all instances
+   - **ServiceAccount and RBAC resources** - Control operator permissions
+   - **Secrets** - May contain sensitive operator configuration
+
+3. **Enable audit logging:**
+
+   Monitor all changes to operator namespace resources. Example OpenShift audit policy rule:
+
+   ```yaml
+   - level: RequestResponse
+     namespaces: ["rhdh-operator"]  
+     verbs: ["create", "update", "patch", "delete"]
+   ```
+
+4. **Principle of least privilege:**
+   - **Application teams**: Write access to their own namespace only (create/modify Backstage CRs)
+   - **Platform team**: Write access to operator namespace (manage operator configuration)
+   - Separation prevents a compromised application namespace from affecting other Backstage instances
+
+**Why this matters:**
+
+Any write access to the operator namespace allows modifying operator behavior and default configurations, which can affect all Backstage instances cluster-wide. For example:
+
+- Modifying `default-config` changes the default deployment template for all instances
+- Modifying `plugin-registry-mirror` can redirect plugin downloads for all instances
+- Creating/modifying `DevHubPluginCatalog` CRs can inject malicious plugin definitions into the default configuration
+- Modifying the operator Deployment can change operator behavior entirely
+
+**Additional best practices for DevHubPluginCatalog:**
+
+- Never use `skipTLSVerify: true` in production (default is `false`)
+- Use `certificateAuthority` field for internal registries with custom CA certificates
+- Consider digest-pinning catalog references for immutability: `oci://registry/catalog@sha256:...`
+
+**Recommended RBAC setup:**
+
+```yaml
+# Example: Grant operator namespace admin to platform team only
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: platform-team-operator-admin
+  namespace: rhdh-operator
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: admin
+subjects:
+- kind: Group
+  name: platform-admins
+  apiGroup: rbac.authorization.k8s.io
+
+---
+# Application teams get admin in their own namespaces only
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: app-team-namespace-admin
+  namespace: my-backstage-namespace
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: admin
+subjects:
+- kind: Group
+  name: app-team-developers
+  apiGroup: rbac.authorization.k8s.io
+```
+
+### Plugin Source Security
+
+**Recommended approach: OCI artifacts**
+
+The primary and recommended method for distributing dynamic plugins is **OCI artifacts** (`oci://` references). Other formats (HTTPS, NPM, local files) are supported for compatibility.
+
+**Production best practices:**
+
+1. **Use digest-pinned OCI references**
+   ```yaml
+   # Recommended: immutable digest
+   - package: oci://quay.io/rhdh/plugin@sha256:abc123...
+
+   # Avoid: mutable tag
+   - package: oci://quay.io/rhdh/plugin:latest
+   ```
+
+2. **For HTTPS: provide integrity hashes**
+   ```yaml
+   - package: https://example.com/plugin-1.0.0.tgz
+     integrity: sha512-...
+   ```
+
+3. **For NPM: integrity from registry metadata**
+
+   NPM packages use integrity from registry metadata when available. Consider providing explicit hashes:
+   ```yaml
+   - package: @backstage/plugin-catalog@1.0.0
+     integrity: sha512-...  # optional
+   ```
+
+4. **Never use insecure options in production**
+   - `INSECURE=true` - plaintext HTTP for OCI
+   - `SKIP_TLS_VERIFY=true` - disables TLS verification
+   - `SKIP_INTEGRITY_CHECK=true` - disables NPM integrity checks
+
 ### Use Cases
 
 #### Airgapped environment
