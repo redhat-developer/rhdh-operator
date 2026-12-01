@@ -218,6 +218,8 @@ func main() {
 		})
 	}
 
+	pprofAddr := os.Getenv("PPROF_BIND_ADDRESS")
+
 	mgrOpts := ctrl.Options{
 		Scheme:                 scheme,
 		Metrics:                metricsServerOptions,
@@ -225,6 +227,7 @@ func main() {
 		HealthProbeBindAddress: probeAddr,
 		LeaderElection:         enableLeaderElection,
 		LeaderElectionID:       "06bdbdd5.rhdh.redhat.com",
+		PprofBindAddress:       pprofAddr,
 		// LeaderElectionReleaseOnCancel defines if the leader should step down voluntarily
 		// when the Manager ends. This requires the binary to immediately end when the
 		// Manager is stopped, otherwise, this setting is unsafe. Setting this significantly
