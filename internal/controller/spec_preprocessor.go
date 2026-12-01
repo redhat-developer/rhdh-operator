@@ -32,7 +32,7 @@ import (
 
 // Add additional details to the Backstage Spec helping in making Backstage RuntimeObjects Model
 // Validates Backstage Spec and fails fast if something not correct
-func (r *BackstageReconciler) preprocessSpec(ctx context.Context, backstage api.Backstage) (model.ExternalConfig, error) {
+func (r *BackstageReconciler) preprocessSpec(ctx context.Context, backstage api.Backstage) (model.ExternalConfig, error) { //nolint:gocyclo // TODO: extract helpers in a follow-up
 	// lg := log.FromContext(ctx)
 
 	bsSpec := backstage.Spec

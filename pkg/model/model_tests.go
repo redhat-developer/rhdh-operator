@@ -56,7 +56,7 @@ func (b *testBackstageObject) withLocalDb(enabled bool) *testBackstageObject {
 }
 
 // tells if object should use default Backstage Deployment/Service configuration from ./testdata/default-config or not
-func (b *testBackstageObject) withDefaultConfig(useDef bool) *testBackstageObject {
+func (b *testBackstageObject) withDefaultConfig(useDef bool) *testBackstageObject { //nolint:unparam // test fixture
 	if useDef {
 		// here we have default-config folder
 		_ = os.Setenv("LOCALBIN", "./testdata")

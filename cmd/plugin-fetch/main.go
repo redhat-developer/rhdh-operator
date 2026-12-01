@@ -172,7 +172,7 @@ func main() {
 	// Extract catalog entities for Extensions UI (optional)
 	if catalogIndexImage != "" {
 		fmt.Printf("\n=== Extracting catalog entities for Extensions UI from %s ===\n", catalogIndexImage)
-		if err := extractCatalogEntities(ctx, f, catalogIndexImage, catalogEntitiesDir, baseOciOpts); err != nil {
+		if err := extractCatalogEntities(ctx, catalogIndexImage, catalogEntitiesDir, baseOciOpts); err != nil {
 			fmt.Fprintf(os.Stderr, "WARNING: Failed to extract catalog entities: %v\n", err)
 		}
 	}
@@ -182,7 +182,7 @@ func main() {
 
 // extractCatalogEntities extracts catalog-entities from an OCI image
 func extractCatalogEntities(ctx context.Context,
-	f *fetcher.Fetcher, image, destDir string, ociOpts []fetcher.OCIOption) error {
+	image, destDir string, ociOpts []fetcher.OCIOption) error {
 	// Create OCI fetcher without plugin validation (catalog index is not a plugin)
 	ociFetcher := fetcher.NewOCIFetcher(ociOpts...)
 

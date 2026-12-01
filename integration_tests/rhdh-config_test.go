@@ -30,7 +30,7 @@ var _ = When("create default rhdh", func() {
 
 	It("tests rhdh config", func() {
 
-		if !isProfile("rhdh") {
+		if !isRHDHProfile() {
 			Skip("Skipped for non rhdh config")
 		}
 
@@ -283,7 +283,7 @@ var _ = When("create default rhdh", func() {
 		//    rhdh.redhat.com/containers: install-dynamic-plugins
 		// and check if it replaced with one defined in spec.deployment
 
-		if !isProfile("rhdh") {
+		if !isRHDHProfile() {
 			Skip("Skipped for non rhdh config")
 		}
 
@@ -338,7 +338,7 @@ var _ = When("create default rhdh", func() {
 
 	It("creates rhdh with default Intelligent Assistant flavour", func() {
 
-		if !isProfile("rhdh") {
+		if !isRHDHProfile() {
 			Skip("Skipped for non rhdh config")
 		}
 
@@ -398,7 +398,7 @@ var _ = When("create default rhdh", func() {
 
 	It("creates default Intelligent Assistant with the explicitly enabled OKP add-on flavour", func() {
 
-		if !isProfile("rhdh") {
+		if !isRHDHProfile() {
 			Skip("Skipped for non rhdh config")
 		}
 
@@ -492,7 +492,7 @@ var _ = When("create default rhdh", func() {
 
 	It("applies the OKP add-on after Intelligent Assistant regardless of flavour declaration order", func() {
 
-		if !isProfile("rhdh") {
+		if !isRHDHProfile() {
 			Skip("Skipped for non rhdh config")
 		}
 
@@ -534,7 +534,7 @@ var _ = When("create default rhdh", func() {
 
 	It("creates rhdh with no flavours", func() {
 
-		if !isProfile("rhdh") {
+		if !isRHDHProfile() {
 			Skip("Skipped for non rhdh config")
 		}
 
@@ -583,7 +583,7 @@ var _ = When("create default rhdh", func() {
 	})
 
 	It("creates Backstage with inline dynamic plugins", func() {
-		if !isProfile("rhdh") {
+		if !isRHDHProfile() {
 			Skip("Skipped for non rhdh config")
 		}
 

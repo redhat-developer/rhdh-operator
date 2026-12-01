@@ -107,7 +107,7 @@ func TestSpecifiedSecretEnvs(t *testing.T) {
 
 }
 
-func TestSpecifiedSecretEnvsWithContainers(t *testing.T) {
+func TestSpecifiedSecretEnvsWithContainers(t *testing.T) { //nolint:dupl // parallel to the ConfigMap test
 
 	bs := *secretEnvsTestBackstage.DeepCopy()
 	bs.Spec.Application = &api.Application{

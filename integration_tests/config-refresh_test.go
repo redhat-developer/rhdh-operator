@@ -86,7 +86,7 @@ organization:
 
 		bs := bsSpec
 
-		checkMountWSubpath(NewGomegaWithT(GinkgoT()), ctx, k8sClient, bs, ns, backstageName, conf)
+		checkMountWSubpath(ctx, k8sClient, bs, ns, backstageName, conf)
 	})
 
 	It("refreshes mounts without subPath", func() {
@@ -209,13 +209,13 @@ organization:
 		bs.Deployment = &api.BackstageDeployment{
 			Kind: "StatefulSet",
 		}
-		checkMountWSubpath(NewGomegaWithT(GinkgoT()), ctx, k8sClient, bs, ns, backstageName, conf)
+		checkMountWSubpath(ctx, k8sClient, bs, ns, backstageName, conf)
 
 	})
 
 })
 
-func checkMountWSubpath(g Gomega, ctx context.Context, k8sClient client.Client,
+func checkMountWSubpath(ctx context.Context, k8sClient client.Client,
 	bs api.BackstageSpec, ns, backstageName, conf string) {
 
 	createAndReconcileBackstage(ctx, ns, bs, backstageName)

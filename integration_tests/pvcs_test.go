@@ -54,7 +54,7 @@ var _ = When("create backstage PVCs configured", func() {
 		ctx = context.Background()
 		ns = createNamespace(ctx)
 		scName = "my-pvctest-storage"
-		pvName = fmt.Sprintf("testpv-%d-%s", GinkgoParallelProcess(), randString(5))
+		pvName = fmt.Sprintf("testpv-%d-%s", GinkgoParallelProcess(), randString())
 	})
 
 	AfterEach(func() {
