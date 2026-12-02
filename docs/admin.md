@@ -268,14 +268,6 @@ spec:
 
 Saving the Subscription rolls the operator pod. The new pod reads the variable at startup.
 
-Then, from `rhdh-operator`:
-
-```bash
-git add README.md docs/admin.md
-git commit -m "document the opt-in pprof endpoint [RHIDP-15224]"
-git push -u origin HEAD
-gh pr create --title "document the opt-in pprof endpoint [RHIDP-15224]" --body "Adds the operator profiling steps to the admin guide and links that guide from the README."
-
 ## Resource Deletion Policy
 
 When the Backstage CR configuration changes in a way that makes certain resources no longer needed (for example, switching from local database to external database), the operator **does not automatically delete** those orphaned resources.
