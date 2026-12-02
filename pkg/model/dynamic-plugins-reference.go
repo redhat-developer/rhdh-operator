@@ -21,6 +21,12 @@ var (
 	errPluginReferenceNonOCI   = errors.New("only OCI references are supported")
 )
 
+// HasSchemePrefix checks if the plugin's package URL starts with the given URI scheme.
+// URI schemes are case-insensitive per RFC 3986 (OCI://, oci://, FILE:, file:, etc. all match).
+func (p *DynaPlugin) HasSchemePrefix(scheme string) bool {
+	return utils.HasSchemePrefix(p.Package, scheme)
+}
+
 // resolveReferences resolves all reference types in plugin package URLs.
 //
 // Supported package URL formats:
@@ -59,7 +65,7 @@ func resolveReferences(plugins []DynaPlugin, basePlugins []DynaPlugin, allowUnre
 		var packageURL string
 
 		switch {
-		case strings.HasPrefix(plugin.Package, refPrefix):
+		case plugin.HasSchemePrefix(refPrefix):
 			// Catalog search by name
 			packageURL, err = resolveRefReference(plugin.Package, basePlugins)
 		case strings.Contains(plugin.Package, inheritSuffix):
@@ -96,21 +102,24 @@ func resolveReferences(plugins []DynaPlugin, basePlugins []DynaPlugin, allowUnre
 }
 
 // IsDirectLink returns true if the package URL is a direct link that doesn't need resolution.
+// URI schemes are case-insensitive per RFC 3986 (OCI://, oci://, HTTPS://, etc. are all matched).
+// Local path prefix "./" remains case-sensitive as it's not a URI scheme.
 func (p *DynaPlugin) IsDirectLink() bool {
-	return strings.HasPrefix(p.Package, ociPrefix) ||
-		strings.HasPrefix(p.Package, httpsPrefix) ||
-		strings.HasPrefix(p.Package, httpPrefix) ||
+	return p.HasSchemePrefix(ociPrefix) ||
+		p.HasSchemePrefix(httpsPrefix) ||
+		p.HasSchemePrefix(httpPrefix) ||
 		strings.HasPrefix(p.Package, localPrefix) ||
-		strings.HasPrefix(p.Package, filePrefix)
+		p.HasSchemePrefix(filePrefix)
 }
 
 // ValidatePackageURLSecurity checks if the package URL uses insecure schemes (file: or http://).
 // Returns an error if the URL is insecure and ALLOW_INSECURE_PACKAGE_URLS is not set to "true".
 // This validation ensures production deployments use secure package sources (oci://, https://).
+// URI schemes are case-insensitive per RFC 3986 (FILE:, File:, HTTP:// are all matched).
 func (p *DynaPlugin) ValidatePackageURLSecurity() error {
 	allowInsecure := utils.BoolEnvVar(AllowInsecurePackageURLsEnvVar, false)
 
-	if strings.HasPrefix(p.Package, "file:") && !allowInsecure {
+	if p.HasSchemePrefix(filePrefix) && !allowInsecure {
 		return fmt.Errorf(
 			"file: URLs are not allowed in production (found %q). "+
 				"file: URLs lack integrity verification and provenance. "+
@@ -119,7 +128,7 @@ func (p *DynaPlugin) ValidatePackageURLSecurity() error {
 			p.Package)
 	}
 
-	if strings.HasPrefix(p.Package, "http://") && !allowInsecure {
+	if p.HasSchemePrefix(httpPrefix) && !allowInsecure {
 		return fmt.Errorf(
 			"http:// URLs are not allowed in production (found %q). "+
 				"http:// URLs are vulnerable to man-in-the-middle attacks. "+
@@ -162,7 +171,7 @@ func resolveInheritReference(packageURL string, basePlugins []DynaPlugin) (strin
 			continue
 		}
 		if plugin.Name() == pluginName {
-			if !strings.HasPrefix(plugin.Package, ociPrefix) {
+			if !plugin.HasSchemePrefix(ociPrefix) {
 				return "", fmt.Errorf("cannot resolve {{inherit}} reference: plugin %q has non-OCI package URL %q: %w", pluginName, plugin.Package, errPluginReferenceNonOCI)
 			}
 			fullURL := plugin.Package
@@ -190,7 +199,11 @@ func resolveInheritReference(packageURL string, basePlugins []DynaPlugin) (strin
 // Example: ref://backstage-plugin-catalog → oci://quay.io/rhdh/backstage-plugin-catalog@sha256:abc123
 func resolveRefReference(packageURL string, basePlugins []DynaPlugin) (string, error) {
 	// Extract the plugin name from ref://<plugin-name>
-	refName := strings.TrimPrefix(packageURL, refPrefix)
+	// Need to handle case-insensitive scheme - extract everything after the scheme
+	var refName string
+	if utils.HasSchemePrefix(packageURL, refPrefix) {
+		refName = packageURL[len(refPrefix):]
+	}
 	if refName == "" {
 		return "", fmt.Errorf("invalid ref:// reference: empty plugin name in %q", packageURL)
 	}
@@ -202,7 +215,7 @@ func resolveRefReference(packageURL string, basePlugins []DynaPlugin) (string, e
 			continue
 		}
 		if plugin.Name() == refName {
-			if !strings.HasPrefix(plugin.Package, ociPrefix) {
+			if !plugin.HasSchemePrefix(ociPrefix) {
 				return "", fmt.Errorf("cannot resolve ref:// reference: plugin %q has non-OCI package URL %q: %w", refName, plugin.Package, errPluginReferenceNonOCI)
 			}
 			return plugin.Package, nil
@@ -215,10 +228,11 @@ func resolveRefReference(packageURL string, basePlugins []DynaPlugin) (string, e
 // Name extracts the plugin name from the package URL.
 // For multi-plugin packages with !pluginPath, returns the pluginPath.
 // For single-plugin packages, extracts the name from the URL.
+// URI schemes are case-insensitive per RFC 3986.
 //
 // Examples:
 //   - oci://quay.io/rhdh/backstage-plugin-techdocs@sha256:abc -> backstage-plugin-techdocs
-//   - oci://quay.io/rhdh/backstage-plugin-techdocs:1.0.0 -> backstage-plugin-techdocs
+//   - OCI://quay.io/rhdh/backstage-plugin-techdocs:1.0.0 -> backstage-plugin-techdocs
 //   - oci://quay.io/rhdh/multi-plugin:1.0!plugin-A -> plugin-A
 //   - https://example.com/path/backstage-plugin-foo-1.0.0.tgz -> backstage-plugin-foo
 //   - ./dynamic-plugins/dist/backstage-plugin-techdocs -> backstage-plugin-techdocs
@@ -231,10 +245,10 @@ func (p *DynaPlugin) Name() string {
 		return packageURL[idx+1:]
 	}
 
-	// Handle OCI URLs
-	if strings.HasPrefix(packageURL, ociPrefix) {
-		// Remove oci:// prefix
-		url := strings.TrimPrefix(packageURL, ociPrefix)
+	// Handle OCI URLs (case-insensitive scheme check)
+	if p.HasSchemePrefix(ociPrefix) {
+		// Remove scheme prefix - need to find actual length after case-insensitive match
+		url := packageURL[len(ociPrefix):]
 
 		// Remove digest (@sha256:...)
 		if idx := strings.LastIndex(url, "@"); idx != -1 {
@@ -261,11 +275,15 @@ func (p *DynaPlugin) Name() string {
 		return imageName
 	}
 
-	// Handle HTTP(S) URLs
-	if strings.HasPrefix(packageURL, httpsPrefix) || strings.HasPrefix(packageURL, httpPrefix) {
-		// Remove scheme
-		url := strings.TrimPrefix(packageURL, httpsPrefix)
-		url = strings.TrimPrefix(url, httpPrefix)
+	// Handle HTTP(S) URLs (case-insensitive scheme check)
+	if p.HasSchemePrefix(httpsPrefix) || p.HasSchemePrefix(httpPrefix) {
+		// Remove scheme - determine which one and remove it
+		var url string
+		if p.HasSchemePrefix(httpsPrefix) {
+			url = packageURL[len(httpsPrefix):]
+		} else {
+			url = packageURL[len(httpPrefix):]
+		}
 
 		// Extract the last path component
 		if idx := strings.LastIndex(url, "/"); idx != -1 {

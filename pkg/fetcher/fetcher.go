@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"strings"
+
+	"github.com/redhat-developer/rhdh-operator/pkg/utils"
 )
 
 // Fetcher downloads plugins/artifacts from various sources
@@ -48,18 +50,19 @@ func (f *Fetcher) Fetch(ctx context.Context, url string, destDir string) error {
 	return f.FetchWithIntegrity(ctx, url, destDir, "")
 }
 
-// FetchWithIntegrity downloads from a URL with optional integrity verification
+// FetchWithIntegrity downloads from a URL with optional integrity verification.
+// URI schemes are case-insensitive per RFC 3986 (OCI://, oci://, HTTPS://, etc. are all supported).
 func (f *Fetcher) FetchWithIntegrity(ctx context.Context, url string, destDir string, integrity string) error {
 	switch {
-	case strings.HasPrefix(url, "oci://"):
+	case utils.HasSchemePrefix(url, "oci://"):
 		// OCI uses digest in URL for verification, integrity param ignored
-		return f.oci.Fetch(ctx, strings.TrimPrefix(url, "oci://"), destDir)
-	case strings.HasPrefix(url, "https://"), strings.HasPrefix(url, "http://"):
+		return f.oci.Fetch(ctx, url[len("oci://"):], destDir)
+	case utils.HasSchemePrefix(url, "https://"), utils.HasSchemePrefix(url, "http://"):
 		return f.http.FetchWithIntegrity(ctx, url, destDir, integrity)
 	case strings.HasPrefix(url, "@") || strings.Contains(url, "@npm:"):
 		return f.npm.FetchWithIntegrity(ctx, url, destDir, integrity)
-	case strings.HasPrefix(url, "file:"):
-		return copyLocal(strings.TrimPrefix(url, "file:"), destDir)
+	case utils.HasSchemePrefix(url, "file:"):
+		return copyLocal(url[len("file:"):], destDir)
 	default:
 		return fmt.Errorf("unsupported URL scheme: %s", url)
 	}
