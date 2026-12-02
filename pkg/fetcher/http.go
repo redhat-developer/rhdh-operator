@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"os"
 	"strings"
+
+	"github.com/redhat-developer/rhdh-operator/pkg/utils"
 )
 
 // HTTPFetcher downloads plugins from HTTP/HTTPS URLs
@@ -14,9 +16,44 @@ type HTTPFetcher struct {
 	client *http.Client
 }
 
-// NewHTTPFetcher creates a new HTTP fetcher
+// NewHTTPFetcher creates a new HTTP fetcher with redirect security policy.
+// Prevents HTTPS → HTTP redirects unless ALLOW_INSECURE_PACKAGE_URLS=true,
+// protecting against MITM attacks during package downloads.
 func NewHTTPFetcher() *HTTPFetcher {
-	return &HTTPFetcher{client: http.DefaultClient}
+	client := &http.Client{
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			// Allow up to 10 redirects (Go's default limit)
+			if len(via) >= 10 {
+				return fmt.Errorf("stopped after 10 redirects")
+			}
+
+			// If no previous requests, this is the first request (no redirect yet)
+			if len(via) == 0 {
+				return nil
+			}
+
+			// Get the original (first) request URL
+			originalURL := via[0].URL
+			newURL := req.URL
+
+			// Check if we're downgrading from HTTPS to HTTP
+			if originalURL.Scheme == "https" && newURL.Scheme == "http" {
+				// Allow downgrade only if insecure packages are explicitly allowed
+				allowInsecure := utils.BoolEnvVar("ALLOW_INSECURE_PACKAGE_URLS", false)
+				if !allowInsecure {
+					return fmt.Errorf(
+						"redirect from HTTPS to HTTP blocked (from %s to %s). "+
+							"HTTP URLs are vulnerable to man-in-the-middle attacks. "+
+							"For development/testing only, set ALLOW_INSECURE_PACKAGE_URLS=true",
+						originalURL.Redacted(), newURL.Redacted())
+				}
+			}
+
+			return nil
+		},
+	}
+
+	return &HTTPFetcher{client: client}
 }
 
 // Fetch downloads from HTTP URL and extracts to destDir

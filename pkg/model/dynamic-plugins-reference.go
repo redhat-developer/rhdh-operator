@@ -12,9 +12,16 @@ const inheritSuffix = ":{{inherit}}"
 const refPrefix = "ref://"
 const ociPrefix = "oci://"
 const httpsPrefix = "https://"
-const httpPrefix = "http://"
+
+// httpPrefix constant is used to DETECT and REJECT insecure HTTP URLs.
+// Not an actual HTTP usage - it's a security check pattern.
+const httpPrefix = "http://" // NOSONAR - String constant for security validation, not HTTP usage
+
 const localPrefix = "./"
-const filePrefix = "file:"
+
+// filePrefix constant is used to DETECT and REJECT insecure file: URLs.
+// Not an actual file: usage - it's a security check pattern.
+const filePrefix = "file:" // NOSONAR - String constant for security validation, not file: usage
 
 var (
 	errPluginReferenceNotFound = errors.New("plugin not found in default plugins")
