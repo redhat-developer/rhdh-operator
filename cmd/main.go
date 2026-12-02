@@ -218,7 +218,7 @@ func main() {
 		})
 	}
 
-	pprofAddr := pprofBindAddress(127.0.0.1:6060)
+	pprofAddr := pprofBindAddress()
 
 	mgrOpts := ctrl.Options{
 		Scheme:                 scheme,
