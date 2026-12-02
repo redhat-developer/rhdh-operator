@@ -219,6 +219,11 @@ func main() {
 	}
 
 	pprofAddr := pprofBindAddress()
+	if pprofAddr != "" && pprofAddr != "0" {
+		setupLog.Info("pprof endpoint enabled", "address", pprofAddr)
+	} else {
+		setupLog.Info("pprof endpoint disabled (default)")
+	}
 
 	mgrOpts := ctrl.Options{
 		Scheme:                 scheme,
