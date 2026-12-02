@@ -245,6 +245,37 @@ metadata:
 ...
 ```
 
+## Profiling the operator
+
+From operator 2.2.0, the manager can serve Go pprof profiles. The endpoint stays off unless `PPROF_BIND_ADDRESS` is set. The operator reads that variable when the process starts. A running pod does not pick up a later change.
+
+Set the value to `127.0.0.1:6060`. That listens on the pod loopback, which is what a port-forward and must-gather use. Do not create a Service or a Route for port 6060. A value of `:6060` listens on every interface. An empty value or `0` leaves the endpoint off.
+
+After the new pod is running, the log says `pprof endpoint enabled` with the address, or `pprof endpoint disabled (default)`.
+
+**For OLM-based deployments:**
+
+Edit the Subscription and add the variable next to any existing entries under `spec.config.env`:
+
+```yaml
+spec:
+  config:
+    env:
+      - name: PPROF_BIND_ADDRESS
+        value: 127.0.0.1:6060
+
+```
+
+Saving the Subscription rolls the operator pod. The new pod reads the variable at startup.
+
+Then, from `rhdh-operator`:
+
+```bash
+git add README.md docs/admin.md
+git commit -m "document the opt-in pprof endpoint [RHIDP-15224]"
+git push -u origin HEAD
+gh pr create --title "document the opt-in pprof endpoint [RHIDP-15224]" --body "Adds the operator profiling steps to the admin guide and links that guide from the README."
+
 ## Resource Deletion Policy
 
 When the Backstage CR configuration changes in a way that makes certain resources no longer needed (for example, switching from local database to external database), the operator **does not automatically delete** those orphaned resources.
