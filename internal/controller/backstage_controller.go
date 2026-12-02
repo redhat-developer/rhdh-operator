@@ -36,6 +36,10 @@ const (
 	// WatchExtConfig: WATCH_EXT_CONF_backstage if false disables watching external config objects (ConfigMaps|Secrets)
 	// True by default
 	WatchExtConfig = "WATCH_EXT_CONF_backstage"
+
+	// stringTrue is the string form of a boolean "true" used for env vars,
+	// annotations and label selectors.
+	stringTrue = "true"
 )
 
 // BackstageReconciler reconciles a Backstage object
@@ -251,5 +255,5 @@ func (r *BackstageReconciler) areCatalogsReady(ctx context.Context) bool {
 
 // isCatalogControllerDisabled returns true if DISABLE_CATALOG_CONTROLLER env var is set to "true"
 func isCatalogControllerDisabled() bool {
-	return os.Getenv("DISABLE_CATALOG_CONTROLLER") == "true"
+	return os.Getenv("DISABLE_CATALOG_CONTROLLER") == stringTrue
 }

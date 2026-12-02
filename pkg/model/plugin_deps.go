@@ -22,7 +22,9 @@ const (
 	PlatformAnnotation = "rhdh.redhat.com/platform"
 )
 
-func GetPluginDeps(backstage api.Backstage, plugins DynamicPlugins, scheme *runtime.Scheme, platformExt string) ([]*unstructured.Unstructured, error) {
+func GetPluginDeps(
+	backstage api.Backstage, plugins DynamicPlugins, scheme *runtime.Scheme, platformExt string,
+) ([]*unstructured.Unstructured, error) {
 
 	dir, ok := os.LookupEnv("PLUGIN_DEPS_DIR_backstage")
 	if !ok {
@@ -34,7 +36,7 @@ func GetPluginDeps(backstage api.Backstage, plugins DynamicPlugins, scheme *runt
 		return nil, fmt.Errorf("failed to get plugin dependencies: %w", err)
 	}
 
-	//get refs from enabled
+	// get refs from enabled
 	var refs []string
 	for _, dep := range pdeps {
 		if dep.Ref != "" {
@@ -63,7 +65,9 @@ func GetPluginDeps(backstage api.Backstage, plugins DynamicPlugins, scheme *runt
 // ReadPluginDeps reads the plugin dependencies from the specified directory
 // and returns a slice of unstructured.Unstructured objects.
 // Resources with rhdh.redhat.com/platform annotation are filtered by platformExt.
-func ReadPluginDeps(rootDir, bsName, bsNamespace string, enabled []string, platformExt string) ([]*unstructured.Unstructured, error) {
+func ReadPluginDeps(
+	rootDir, bsName, bsNamespace string, enabled []string, platformExt string,
+) ([]*unstructured.Unstructured, error) {
 
 	if !utils.DirectoryExists(rootDir) {
 		return []*unstructured.Unstructured{}, nil

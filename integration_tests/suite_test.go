@@ -165,8 +165,10 @@ func getFirstFoundEnvTestBinaryDir() string {
 
 var letterRunes = []rune("abcdefghijklmnopqrstuvwxyz0123456789")
 
-func randString(n int) string {
-	b := make([]rune, n)
+const randomSuffixLength = 5
+
+func randString() string {
+	b := make([]rune, randomSuffixLength)
 	for i := range b {
 		b[i] = letterRunes[rand.Intn(len(letterRunes))]
 	}
@@ -178,7 +180,7 @@ func generateRandName(name string) string {
 	if name != "" {
 		return name
 	}
-	return "test-backstage-" + randString(5)
+	return "test-backstage-" + randString()
 }
 
 func createBackstage(ctx context.Context, spec api.BackstageSpec, ns string, name string) (string, error) {
@@ -226,20 +228,20 @@ func createAndReconcileBackstage(ctx context.Context, ns string, spec api.Backst
 }
 
 // TODO: it is not working as Backstage app is starting faster than DB and failed.
-//func createAndReconcileEmptyBackstage(ctx context.Context, ns string, spec api.BackstageSpec, name string) string {
+// func createAndReconcileEmptyBackstage(ctx context.Context, ns string, spec api.BackstageSpec, name string) string {
 //	cmName := generateRandName(name)
 //
 //	specData := `
-//includes: []
-//`
+// includes: []
+// `
 //	generateConfigMap(ctx, k8sClient, cmName, ns, map[string]string{model.DynamicPluginsFile: specData}, nil, nil)
 //	spec.Flavours = &[]api.Flavour{}
 //	spec.Application.DynamicPluginsConfigMapName = cmName
 //	return createAndReconcileBackstage(ctx, ns, spec, name)
-//}
+// }
 
 func createNamespace(ctx context.Context) string {
-	ns := fmt.Sprintf("ns-%d-%s", GinkgoParallelProcess(), randString(5))
+	ns := fmt.Sprintf("ns-%d-%s", GinkgoParallelProcess(), randString())
 	err := k8sClient.Create(ctx, &corev1.Namespace{
 		ObjectMeta: metav1.ObjectMeta{Name: ns},
 	})
@@ -278,13 +280,15 @@ func (t *TestBackstageReconciler) ReconcileAny(ctx context.Context, req ctrl.Req
 	return t.rec.Reconcile(ctx, req)
 }
 
-func isProfile(profile string) bool {
+const rhdhProfile = "rhdh"
+
+func isRHDHProfile() bool {
 	ev, found := os.LookupEnv("PROFILE")
 	if !found {
 		// We take "rhdh" profile as default
-		ev = "rhdh"
+		ev = rhdhProfile
 	}
-	return profile == ev
+	return ev == rhdhProfile
 }
 
 func controllerMessage() string {

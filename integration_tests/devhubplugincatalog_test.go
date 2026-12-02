@@ -49,7 +49,7 @@ var _ = When("create DevHubPluginCatalog", func() {
 	})
 
 	It("fetches catalog and patches ConfigMap with dynamic plugins", func() {
-		catalogName := "test-catalog-" + randString(5)
+		catalogName := "test-catalog-" + randString()
 		configMapName := controller.DefaultConfigMapName
 
 		// Create the default-config ConfigMap that will be patched

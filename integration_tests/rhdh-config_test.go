@@ -30,7 +30,7 @@ var _ = When("create default rhdh", func() {
 
 	It("tests rhdh config", func() {
 
-		if !isProfile("rhdh") {
+		if !isRHDHProfile() {
 			Skip("Skipped for non rhdh config")
 		}
 
@@ -52,7 +52,9 @@ var _ = When("create default rhdh", func() {
 			g.Expect(err).ShouldNot(HaveOccurred(), controllerMessage())
 
 			dpCm := &corev1.ConfigMap{}
-			err = k8sClient.Get(ctx, types.NamespacedName{Namespace: ns, Name: model.DynamicPluginsDefaultName(backstageName)}, dpCm)
+			err = k8sClient.Get(
+				ctx, types.NamespacedName{Namespace: ns, Name: model.DynamicPluginsDefaultName(backstageName)}, dpCm,
+			)
 			g.Expect(err).ShouldNot(HaveOccurred())
 
 			var appConfigCm corev1.ConfigMap
@@ -60,9 +62,9 @@ var _ = When("create default rhdh", func() {
 			g.Expect(err).ShouldNot(HaveOccurred())
 
 			// no intelligent-assistant
-			//g.Expect(deploy.PodSpec().InitContainers).To(HaveLen(1))
+			// g.Expect(deploy.PodSpec().InitContainers).To(HaveLen(1))
 			// with intelligent-assistant
-			//g.Expect(deploy.PodSpec().InitContainers).To(HaveLen(2))
+			// g.Expect(deploy.PodSpec().InitContainers).To(HaveLen(2))
 
 			if !model.IsOperatorDPProcessing() {
 
@@ -125,13 +127,13 @@ var _ = When("create default rhdh", func() {
 			}
 
 			// no default intelligent-assistant
-			//g.Expect(deploy.PodSpec().Volumes).To(HaveLen(8))
-			//g.Expect(deploy.PodSpec().Containers).To(HaveLen(1))
+			// g.Expect(deploy.PodSpec().Volumes).To(HaveLen(8))
+			// g.Expect(deploy.PodSpec().Containers).To(HaveLen(1))
 
 			// including default intelligent-assistant flavour
 			// TODO restore it
-			//g.Expect(deploy.PodSpec().Volumes).To(HaveLen(13))
-			//g.Expect(deploy.PodSpec().Containers).To(HaveLen(7))
+			// g.Expect(deploy.PodSpec().Volumes).To(HaveLen(13))
+			// g.Expect(deploy.PodSpec().Containers).To(HaveLen(7))
 
 			mainContainerExpectedVolumeMounts := []corev1.VolumeMount{
 				{
@@ -251,7 +253,7 @@ var _ = When("create default rhdh", func() {
 		Eventually(func(g Gomega) {
 			By("getting the Pod ")
 			deploy, err := backstageDeployment(ctx, k8sClient, ns, backstageName)
-			//bpod, err := getBackstagePod(ctx, k8sClient, ns, backstageName)
+			// bpod, err := getBackstagePod(ctx, k8sClient, ns, backstageName)
 			g.Expect(err).To(Not(HaveOccurred()))
 
 			var bsvolume *corev1.Volume
@@ -281,13 +283,15 @@ var _ = When("create default rhdh", func() {
 		//    rhdh.redhat.com/containers: install-dynamic-plugins
 		// and check if it replaced with one defined in spec.deployment
 
-		if !isProfile("rhdh") {
+		if !isRHDHProfile() {
 			Skip("Skipped for non rhdh config")
 		}
 
 		ctx := context.Background()
 		ns := createNamespace(ctx)
-		npmrcSecret := generateSecret(ctx, k8sClient, "my-dynamic-plugins-npmrc", ns, map[string]string{".npmrc": "new-npmrc"}, nil, nil)
+		npmrcSecret := generateSecret(
+			ctx, k8sClient, "my-dynamic-plugins-npmrc", ns, map[string]string{".npmrc": "new-npmrc"}, nil, nil,
+		)
 
 		bsSpec := api.BackstageSpec{
 			Application: &api.Application{
@@ -314,7 +318,7 @@ var _ = When("create default rhdh", func() {
 
 			// The intelligent-assistant flavour no longer adds an init container
 			// (RAG init container was replaced with OKP deployment)
-			g.Expect(len(deploy.PodSpec().InitContainers)).To(Equal(1))
+			g.Expect(deploy.PodSpec().InitContainers).To(HaveLen(1))
 
 			initCont := deploy.PodSpec().InitContainers[0]
 			g.Expect(initCont.Name).To(Equal("install-dynamic-plugins"))
@@ -334,7 +338,7 @@ var _ = When("create default rhdh", func() {
 
 	It("creates rhdh with default Intelligent Assistant flavour", func() {
 
-		if !isProfile("rhdh") {
+		if !isRHDHProfile() {
 			Skip("Skipped for non rhdh config")
 		}
 
@@ -394,7 +398,7 @@ var _ = When("create default rhdh", func() {
 
 	It("creates default Intelligent Assistant with the explicitly enabled OKP add-on flavour", func() {
 
-		if !isProfile("rhdh") {
+		if !isRHDHProfile() {
 			Skip("Skipped for non rhdh config")
 		}
 
@@ -488,7 +492,7 @@ var _ = When("create default rhdh", func() {
 
 	It("applies the OKP add-on after Intelligent Assistant regardless of flavour declaration order", func() {
 
-		if !isProfile("rhdh") {
+		if !isRHDHProfile() {
 			Skip("Skipped for non rhdh config")
 		}
 
@@ -530,7 +534,7 @@ var _ = When("create default rhdh", func() {
 
 	It("creates rhdh with no flavours", func() {
 
-		if !isProfile("rhdh") {
+		if !isRHDHProfile() {
 			Skip("Skipped for non rhdh config")
 		}
 
@@ -579,7 +583,7 @@ var _ = When("create default rhdh", func() {
 	})
 
 	It("creates Backstage with inline dynamic plugins", func() {
-		if !isProfile("rhdh") {
+		if !isRHDHProfile() {
 			Skip("Skipped for non rhdh config")
 		}
 

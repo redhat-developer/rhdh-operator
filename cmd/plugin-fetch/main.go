@@ -24,14 +24,14 @@ const (
 	CAFileEnvVar         = "CA_FILE"         // Path to CA certificate file
 	InsecureEnvVar       = "INSECURE"        // Enable plain HTTP protocol (true/false). WARNING: Exposes credentials.
 	SkipTLSVerifyEnvVar  = "SKIP_TLS_VERIFY" // Skip TLS certificate verification for HTTPS (true/false)
-	PluginModeEnvVar     = "PLUGIN_MODE"     // Enable plugin mode: validate annotation and extract plugin subdirectory (default: true)
+	PluginModeEnvVar     = "PLUGIN_MODE"     // Validate annotation and extract plugin subdirectory (default: true)
 	ParallelEnvVar       = "PARALLEL"        // Number of parallel downloads (default: 4)
 	LockFileEnvVar       = "LOCK_FILE"       // Lock file path (default: OUTPUT_DIR/install-dynamic-plugins.lock)
 	TerminationLogEnvVar = "TERMINATION_LOG" // Kubernetes termination log
 
 	// Catalog index for Extensions UI
 	CatalogIndexImageEnvVar         = "CATALOG_INDEX_IMAGE"          // OCI image containing catalog entities
-	CatalogEntitiesExtractDirEnvVar = "CATALOG_ENTITIES_EXTRACT_DIR" // Where to extract catalog entities (default: /tmp/extensions)
+	CatalogEntitiesExtractDirEnvVar = "CATALOG_ENTITIES_EXTRACT_DIR" // Extract catalog entities (default: /tmp/extensions)
 
 	// NPM configuration
 	SkipIntegrityCheckEnvVar = "SKIP_INTEGRITY_CHECK"  // Skip integrity verification (default: false)
@@ -172,7 +172,7 @@ func main() {
 	// Extract catalog entities for Extensions UI (optional)
 	if catalogIndexImage != "" {
 		fmt.Printf("\n=== Extracting catalog entities for Extensions UI from %s ===\n", catalogIndexImage)
-		if err := extractCatalogEntities(ctx, f, catalogIndexImage, catalogEntitiesDir, baseOciOpts); err != nil {
+		if err := extractCatalogEntities(ctx, catalogIndexImage, catalogEntitiesDir, baseOciOpts); err != nil {
 			fmt.Fprintf(os.Stderr, "WARNING: Failed to extract catalog entities: %v\n", err)
 		}
 	}
@@ -181,7 +181,8 @@ func main() {
 }
 
 // extractCatalogEntities extracts catalog-entities from an OCI image
-func extractCatalogEntities(ctx context.Context, f *fetcher.Fetcher, image, destDir string, ociOpts []fetcher.OCIOption) error {
+func extractCatalogEntities(ctx context.Context,
+	image, destDir string, ociOpts []fetcher.OCIOption) error {
 	// Create OCI fetcher without plugin validation (catalog index is not a plugin)
 	ociFetcher := fetcher.NewOCIFetcher(ociOpts...)
 
@@ -258,7 +259,8 @@ func readPackages(path string) ([]Package, error) {
 	return packages, scanner.Err()
 }
 
-func processParallel(ctx context.Context, f *fetcher.Fetcher, packages []Package, outputDir string, parallel int) error {
+func processParallel(ctx context.Context, f *fetcher.Fetcher, packages []Package,
+	outputDir string, parallel int) error {
 	// Create a cancellable context to abort on first error
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()

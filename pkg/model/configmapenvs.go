@@ -37,7 +37,9 @@ func (p *ConfigMapEnvs) GetKey() string {
 	return ConfigMapEnvsKey
 }
 
-func (p *ConfigMapEnvs) addToModel(model *BackstageModel, backstage api.Backstage, config runtime.Object, scheme *runtime.Scheme) error {
+func (p *ConfigMapEnvs) addToModel(
+	model *BackstageModel, backstage api.Backstage, config runtime.Object, scheme *runtime.Scheme,
+) error {
 	p.model = model
 	if config != nil {
 		p.ConfigMaps = config.(*multiobject.MultiObject)
@@ -64,7 +66,9 @@ func (p *ConfigMapEnvs) updateAndValidate(backstage api.Backstage, scheme *runti
 			if !ok {
 				return fmt.Errorf("payload is not ConfigMap kind: %T", item)
 			}
-			err := deployment.addEnvVarsFrom(containersFilter{annotation: cm.GetAnnotations()[ContainersAnnotation]}, ConfigMapObjectKind, cm.Name, "")
+			err := deployment.addEnvVarsFrom(
+				containersFilter{annotation: cm.GetAnnotations()[ContainersAnnotation]}, ConfigMapObjectKind, cm.Name, "",
+			)
 			if err != nil {
 				return fmt.Errorf("failed to add env vars from configmap %s: %w", cm.Name, err)
 			}
@@ -72,9 +76,12 @@ func (p *ConfigMapEnvs) updateAndValidate(backstage api.Backstage, scheme *runti
 	}
 
 	// Process configmaps from CR spec (formerly addExternalConfig)
-	if backstage.Spec.Application != nil && backstage.Spec.Application.ExtraEnvs != nil && backstage.Spec.Application.ExtraEnvs.ConfigMaps != nil {
+	if backstage.Spec.Application != nil && backstage.Spec.Application.ExtraEnvs != nil &&
+		backstage.Spec.Application.ExtraEnvs.ConfigMaps != nil {
 		for _, specCm := range backstage.Spec.Application.ExtraEnvs.ConfigMaps {
-			err := deployment.addEnvVarsFrom(containersFilter{names: specCm.Containers}, ConfigMapObjectKind, specCm.Name, specCm.Key)
+			err := deployment.addEnvVarsFrom(
+				containersFilter{names: specCm.Containers}, ConfigMapObjectKind, specCm.Name, specCm.Key,
+			)
 			if err != nil {
 				return fmt.Errorf("failed to add env vars on config map %s: %w", specCm.Name, err)
 			}
