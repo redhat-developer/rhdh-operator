@@ -3,8 +3,9 @@ package model
 import (
 	"errors"
 	"fmt"
-	"os"
 	"strings"
+
+	"github.com/redhat-developer/rhdh-operator/pkg/utils"
 )
 
 const inheritSuffix = ":{{inherit}}"
@@ -14,38 +15,11 @@ const httpsPrefix = "https://"
 const httpPrefix = "http://"
 const localPrefix = "./"
 const filePrefix = "file:"
-const trueValue = "true"
 
 var (
 	errPluginReferenceNotFound = errors.New("plugin not found in default plugins")
 	errPluginReferenceNonOCI   = errors.New("only OCI references are supported")
 )
-
-// validatePackageURLSecurity checks if a package URL uses insecure schemes (file: or http://).
-// Returns an error if the URL is insecure and ALLOW_INSECURE_PACKAGE_URLS is not set to "true".
-func validatePackageURLSecurity(packageURL string, pluginName string) error {
-	allowInsecure := os.Getenv("ALLOW_INSECURE_PACKAGE_URLS") == trueValue
-
-	if strings.HasPrefix(packageURL, filePrefix) && !allowInsecure {
-		return fmt.Errorf(
-			"plugin %q uses file: URL (%q) which is not allowed in production. "+
-				"file: URLs lack integrity verification and provenance. "+
-				"Use oci:// or https:// with integrity hash instead. "+
-				"For development/testing only, set ALLOW_INSECURE_PACKAGE_URLS=true in the operator deployment",
-			pluginName, packageURL)
-	}
-
-	if strings.HasPrefix(packageURL, httpPrefix) && !allowInsecure {
-		return fmt.Errorf(
-			"plugin %q uses http:// URL (%q) which is not allowed in production. "+
-				"http:// URLs are vulnerable to man-in-the-middle attacks. "+
-				"Use https:// or oci:// instead. "+
-				"For development/testing only, set ALLOW_INSECURE_PACKAGE_URLS=true in the operator deployment",
-			pluginName, packageURL)
-	}
-
-	return nil
-}
 
 // resolveReferences resolves all reference types in plugin package URLs.
 //
@@ -92,7 +66,10 @@ func resolveReferences(plugins []DynaPlugin, basePlugins []DynaPlugin, allowUnre
 			// Catalog search by name, inherit version/digest
 			packageURL, err = resolveInheritReference(plugin.Package, basePlugins)
 		case plugin.IsDirectLink():
-			// Direct link - no resolution needed
+			// Direct link - validate and continue
+			if err := plugin.ValidatePackageURLSecurity(); err != nil {
+				return nil, fmt.Errorf("plugin %q: %w", plugin.Name(), err)
+			}
 			continue
 		default:
 			if allowUnresolved {
@@ -108,16 +85,10 @@ func resolveReferences(plugins []DynaPlugin, basePlugins []DynaPlugin, allowUnre
 			return nil, err
 		}
 		plugin.Package = packageURL
-	}
 
-	// Validate package URL security (file: and http:// require ALLOW_INSECURE_PACKAGE_URLS=true)
-	for i := range resolved {
-		plugin := &resolved[i]
-		if plugin.Package == "" {
-			continue
-		}
-		if err := validatePackageURLSecurity(plugin.Package, plugin.Name()); err != nil {
-			return nil, err
+		// Validate resolved package URL security (file: and http:// require ALLOW_INSECURE_PACKAGE_URLS=true)
+		if err := plugin.ValidatePackageURLSecurity(); err != nil {
+			return nil, fmt.Errorf("plugin %q: %w", plugin.Name(), err)
 		}
 	}
 
@@ -131,6 +102,33 @@ func (p *DynaPlugin) IsDirectLink() bool {
 		strings.HasPrefix(p.Package, httpPrefix) ||
 		strings.HasPrefix(p.Package, localPrefix) ||
 		strings.HasPrefix(p.Package, filePrefix)
+}
+
+// ValidatePackageURLSecurity checks if the package URL uses insecure schemes (file: or http://).
+// Returns an error if the URL is insecure and ALLOW_INSECURE_PACKAGE_URLS is not set to "true".
+// This validation ensures production deployments use secure package sources (oci://, https://).
+func (p *DynaPlugin) ValidatePackageURLSecurity() error {
+	allowInsecure := utils.BoolEnvVar(AllowInsecurePackageURLsEnvVar, false)
+
+	if strings.HasPrefix(p.Package, "file:") && !allowInsecure {
+		return fmt.Errorf(
+			"file: URLs are not allowed in production (found %q). "+
+				"file: URLs lack integrity verification and provenance. "+
+				"Use oci:// or https:// with integrity hash instead. "+
+				"For development/testing only, set ALLOW_INSECURE_PACKAGE_URLS=true in the operator deployment",
+			p.Package)
+	}
+
+	if strings.HasPrefix(p.Package, "http://") && !allowInsecure {
+		return fmt.Errorf(
+			"http:// URLs are not allowed in production (found %q). "+
+				"http:// URLs are vulnerable to man-in-the-middle attacks. "+
+				"Use https:// or oci:// instead. "+
+				"For development/testing only, set ALLOW_INSECURE_PACKAGE_URLS=true in the operator deployment",
+			p.Package)
+	}
+
+	return nil
 }
 
 // resolveInheritReference resolves a single {{inherit}} reference by looking up plugin by name.

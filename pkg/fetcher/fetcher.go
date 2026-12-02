@@ -3,11 +3,8 @@ package fetcher
 import (
 	"context"
 	"fmt"
-	"os"
 	"strings"
 )
-
-const trueValue = "true"
 
 // Fetcher downloads plugins/artifacts from various sources
 type Fetcher struct {
@@ -51,34 +48,8 @@ func (f *Fetcher) Fetch(ctx context.Context, url string, destDir string) error {
 	return f.FetchWithIntegrity(ctx, url, destDir, "")
 }
 
-// validatePackageURLSecurity validates that the URL scheme is allowed for production use.
-// file: and http:// schemes require ALLOW_INSECURE_PACKAGE_URLS=true.
-func validatePackageURLSecurity(url string) error {
-	allowInsecure := os.Getenv("ALLOW_INSECURE_PACKAGE_URLS") == trueValue
-
-	if strings.HasPrefix(url, "file:") && !allowInsecure {
-		return fmt.Errorf(
-			"file: URLs are not allowed in production (found %q). "+
-				"Set ALLOW_INSECURE_PACKAGE_URLS=true for development/testing only", url)
-	}
-
-	if strings.HasPrefix(url, "http://") && !allowInsecure {
-		return fmt.Errorf(
-			"http:// URLs are not allowed in production (found %q). "+
-				"Use https:// or oci:// instead. "+
-				"Set ALLOW_INSECURE_PACKAGE_URLS=true for development/testing only", url)
-	}
-
-	return nil
-}
-
 // FetchWithIntegrity downloads from a URL with optional integrity verification
 func (f *Fetcher) FetchWithIntegrity(ctx context.Context, url string, destDir string, integrity string) error {
-	// Validate URL security before fetching
-	if err := validatePackageURLSecurity(url); err != nil {
-		return err
-	}
-
 	switch {
 	case strings.HasPrefix(url, "oci://"):
 		// OCI uses digest in URL for verification, integrity param ignored
