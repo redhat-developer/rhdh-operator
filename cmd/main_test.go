@@ -7,6 +7,8 @@ import (
 
 func TestPprofBindAddress(t *testing.T) {
 	t.Run("unset", func(t *testing.T) {
+	// t.Setenv remembers the old value and restores it when the test ends.
+	t.Setenv("PPROF_BIND_ADDRESS", "sentinel")
 		if err := os.Unsetenv("PPROF_BIND_ADDRESS"); err != nil {
 			t.Fatal(err)
 		}
