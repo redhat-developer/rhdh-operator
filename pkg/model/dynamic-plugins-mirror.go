@@ -34,12 +34,12 @@ func ApplyMirror(ref string, mirrors *ImageDigestMirrors) string {
 	}
 
 	// Only mirror OCI images (case-insensitive scheme check per RFC 3986)
-	if !utils.HasSchemePrefix(ref, "oci://") {
+	if !utils.HasSchemePrefix(ref, ociPrefix) {
 		return ref
 	}
 
 	// Remove oci:// prefix for matching (strip by fixed length to handle any case)
-	ociRef := ref[len("oci://"):]
+	ociRef := ref[len(ociPrefix):]
 
 	// Find the most specific (longest) matching source
 	var bestMatch *ImageDigestMirror
@@ -59,7 +59,7 @@ func ApplyMirror(ref string, mirrors *ImageDigestMirrors) string {
 	// Apply the most specific mirror
 	if bestMatch != nil && len(bestMatch.Mirrors) > 0 {
 		mirrored := strings.Replace(ociRef, bestMatch.Source, bestMatch.Mirrors[0], 1)
-		return "oci://" + mirrored
+		return ociPrefix + mirrored
 	}
 
 	return ref

@@ -276,113 +276,24 @@ func computeSHA512Base64(data []byte) string {
 }
 
 // ============================================================================
-// Redirect security tests
+// Redirect blocking tests
 // ============================================================================
 
-func TestHTTPFetcher_BlocksHTTPStoHTTPRedirect(t *testing.T) {
+func TestHTTPFetcher_BlocksAllRedirects(t *testing.T) {
 	// Create tarball for final destination
 	tarball := createTestTarGz(t, map[string]string{"test.txt": "content"})
 
-	// HTTP server that serves the tarball
-	httpServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/gzip")
-		_, _ = w.Write(tarball)
-	}))
-	defer httpServer.Close()
-
-	// HTTPS server that redirects to HTTP
-	httpsServer := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, httpServer.URL+"/plugin.tar.gz", http.StatusFound)
-	}))
-	defer httpsServer.Close()
-
-	f := NewHTTPFetcher()
-	// Use the HTTPS server's client to trust its self-signed cert
-	f.client.Transport = httpsServer.Client().Transport
-
-	destDir := t.TempDir()
-
-	// Should fail - HTTPS → HTTP redirect blocked
-	err := f.Fetch(context.Background(), httpsServer.URL+"/plugin.tar.gz", destDir)
-	assert.Error(t, err)
-	assert.Contains(t, err.Error(), "redirect from HTTPS to HTTP blocked")
-	assert.Contains(t, err.Error(), "man-in-the-middle")
-}
-
-func TestHTTPFetcher_AllowsHTTPStoHTTPRedirectWithEnvVar(t *testing.T) {
-	// Set environment variable to allow insecure redirects
-	t.Setenv("ALLOW_INSECURE_PACKAGE_URLS", "true")
-
-	// Create tarball for final destination
-	tarball := createTestTarGz(t, map[string]string{"test.txt": "content"})
-
-	// HTTP server that serves the tarball
-	httpServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/gzip")
-		_, _ = w.Write(tarball)
-	}))
-	defer httpServer.Close()
-
-	// HTTPS server that redirects to HTTP
-	httpsServer := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, httpServer.URL+"/plugin.tar.gz", http.StatusFound)
-	}))
-	defer httpsServer.Close()
-
-	f := NewHTTPFetcher()
-	// Use the HTTPS server's client to trust its self-signed cert
-	f.client.Transport = httpsServer.Client().Transport
-
-	destDir := t.TempDir()
-
-	// Should succeed with env var set
-	err := f.Fetch(context.Background(), httpsServer.URL+"/plugin.tar.gz", destDir)
-	require.NoError(t, err)
-	assert.FileExists(t, filepath.Join(destDir, "test.txt"))
-}
-
-func TestHTTPFetcher_AllowsHTTPStoHTTPSRedirect(t *testing.T) {
-	// Create tarball for final destination
-	tarball := createTestTarGz(t, map[string]string{"test.txt": "redirected content"})
-
-	// Second HTTPS server (final destination)
-	finalServer := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/gzip")
-		_, _ = w.Write(tarball)
-	}))
-	defer finalServer.Close()
-
-	// First HTTPS server that redirects to another HTTPS server
-	redirectServer := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, finalServer.URL+"/plugin.tar.gz", http.StatusFound)
-	}))
-	defer redirectServer.Close()
-
-	f := NewHTTPFetcher()
-	// Configure client to trust both self-signed certs
-	f.client.Transport = redirectServer.Client().Transport
-
-	destDir := t.TempDir()
-
-	// Should succeed - HTTPS → HTTPS is safe
-	err := f.Fetch(context.Background(), redirectServer.URL+"/plugin.tar.gz", destDir)
-	require.NoError(t, err)
-	assert.FileExists(t, filepath.Join(destDir, "test.txt"))
-}
-
-func TestHTTPFetcher_AllowsHTTPtoHTTPRedirect(t *testing.T) {
-	// Create tarball for final destination
-	tarball := createTestTarGz(t, map[string]string{"test.txt": "content"})
-
-	// Second HTTP server (final destination)
+	// Final server that serves the actual tarball
 	finalServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/gzip")
 		_, _ = w.Write(tarball)
 	}))
 	defer finalServer.Close()
 
-	// First HTTP server that redirects to another HTTP server
+	// Redirect server that redirects to final server
 	redirectServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// NOSONAR - This is test code for a mock HTTP server, not user-facing redirect.
+		// The redirect destination (finalServer.URL) is controlled by the test, not user input.
 		http.Redirect(w, r, finalServer.URL+"/plugin.tar.gz", http.StatusFound)
 	}))
 	defer redirectServer.Close()
@@ -390,25 +301,33 @@ func TestHTTPFetcher_AllowsHTTPtoHTTPRedirect(t *testing.T) {
 	f := NewHTTPFetcher()
 	destDir := t.TempDir()
 
-	// Should succeed - HTTP → HTTP doesn't trigger the security check
-	// (though the original HTTP URL would be caught by validation)
+	// Should fail - all redirects are blocked (returns 302 response, not 200)
 	err := f.Fetch(context.Background(), redirectServer.URL+"/plugin.tar.gz", destDir)
-	require.NoError(t, err)
-	assert.FileExists(t, filepath.Join(destDir, "test.txt"))
+	assert.Error(t, err)
+	// The error will be about HTTP status code (302 instead of 200)
+	assert.Contains(t, err.Error(), "HTTP 302")
 }
 
-func TestHTTPFetcher_TooManyRedirects(t *testing.T) {
-	// Create a redirect loop
+func TestHTTPFetcher_DirectURLWorks(t *testing.T) {
+	// Create tarball
+	tarball := createTestTarGz(t, map[string]string{"test.txt": "direct download"})
+
+	// Server that serves tarball directly (no redirect)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// Always redirect to itself
-		http.Redirect(w, r, r.URL.String(), http.StatusFound)
+		w.Header().Set("Content-Type", "application/gzip")
+		_, _ = w.Write(tarball)
 	}))
 	defer server.Close()
 
 	f := NewHTTPFetcher()
 	destDir := t.TempDir()
 
-	err := f.Fetch(context.Background(), server.URL+"/loop.tar.gz", destDir)
-	assert.Error(t, err)
-	assert.Contains(t, err.Error(), "stopped after 10 redirects")
+	// Should succeed - direct URLs work fine
+	err := f.Fetch(context.Background(), server.URL+"/plugin.tar.gz", destDir)
+	require.NoError(t, err)
+	assert.FileExists(t, filepath.Join(destDir, "test.txt"))
+
+	data, err := os.ReadFile(filepath.Join(destDir, "test.txt"))
+	require.NoError(t, err)
+	assert.Equal(t, "direct download", string(data))
 }

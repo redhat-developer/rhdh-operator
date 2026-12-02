@@ -7,8 +7,6 @@ import (
 	"net/http"
 	"os"
 	"strings"
-
-	"github.com/redhat-developer/rhdh-operator/pkg/utils"
 )
 
 // HTTPFetcher downloads plugins from HTTP/HTTPS URLs
@@ -16,40 +14,16 @@ type HTTPFetcher struct {
 	client *http.Client
 }
 
-// NewHTTPFetcher creates a new HTTP fetcher with redirect security policy.
-// Prevents HTTPS → HTTP redirects unless ALLOW_INSECURE_PACKAGE_URLS=true,
-// protecting against MITM attacks during package downloads.
+// NewHTTPFetcher creates a new HTTP fetcher that blocks all redirects.
+// Package URLs should point directly to plugin tarballs, not redirect elsewhere.
+// Blocking redirects prevents redirect-based attacks and enforces correct configuration.
 func NewHTTPFetcher() *HTTPFetcher {
 	client := &http.Client{
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
-			// Allow up to 10 redirects (Go's default limit)
-			if len(via) >= 10 {
-				return fmt.Errorf("stopped after 10 redirects")
-			}
-
-			// If no previous requests, this is the first request (no redirect yet)
-			if len(via) == 0 {
-				return nil
-			}
-
-			// Get the original (first) request URL
-			originalURL := via[0].URL
-			newURL := req.URL
-
-			// Check if we're downgrading from HTTPS to HTTP
-			if originalURL.Scheme == "https" && newURL.Scheme == "http" {
-				// Allow downgrade only if insecure packages are explicitly allowed
-				allowInsecure := utils.BoolEnvVar("ALLOW_INSECURE_PACKAGE_URLS", false)
-				if !allowInsecure {
-					return fmt.Errorf(
-						"redirect from HTTPS to HTTP blocked (from %s to %s). "+
-							"HTTP URLs are vulnerable to man-in-the-middle attacks. "+
-							"For development/testing only, set ALLOW_INSECURE_PACKAGE_URLS=true",
-						originalURL.Redacted(), newURL.Redacted())
-				}
-			}
-
-			return nil
+			// Block all redirects - package URLs must point directly to tarballs
+			// Returning ErrUseLastResponse tells the client to return the redirect response
+			// without following it, allowing us to detect and reject redirected URLs
+			return http.ErrUseLastResponse
 		},
 	}
 
