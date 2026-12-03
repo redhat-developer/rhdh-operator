@@ -8,7 +8,7 @@ toolchain go1.27.4
 // directive is intentionally bumped, on the main branch only. Release branches
 // inherit this pin at branch cut, where it preserves their runtime semantics if
 // the go directive is later raised for a security fix.
-godebug default=go1.26
+godebug default=go1.27
 
 require (
 	github.com/cyphar/filepath-securejoin v0.7.0
