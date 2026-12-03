@@ -781,7 +781,7 @@ Each plugin can be configured with the following fields:
 
 **Package URL Security:**
 
-The operator enforces secure package sources by default to prevent security vulnerabilities:
+Since version 2.2.0, the operator enforces secure package sources by default to prevent security vulnerabilities. In earlier versions, `file:` and `http://` URLs were allowed without restriction.
 
 - ✅ **Allowed in production:** `oci://` with digest, `https://`, `ref://`, npm packages, `./` paths
 - ❌ **Blocked by default:** `file:` URLs (no integrity verification), `http://` URLs (MITM attacks)
@@ -790,7 +790,7 @@ If you use `file:` or `http://` package URLs, reconciliation will fail with an e
 
 **For Development/Testing Only:**
 
-To allow insecure package URLs, set the `ALLOW_INSECURE_PACKAGE_URLS` environment variable on the operator.
+Since version 2.2.0, to allow insecure package URLs in development or testing environments, set the `ALLOW_INSECURE_PACKAGE_URLS` environment variable to `true` on the operator deployment.
 
 **If using Operator Lifecycle Manager (OLM):**
 
