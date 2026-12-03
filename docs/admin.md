@@ -245,6 +245,61 @@ metadata:
 ...
 ```
 
+## Profiling the operator
+
+From operator 2.2.0, the manager can serve Go pprof profiles. The endpoint stays off unless `PPROF_BIND_ADDRESS` is set. The operator reads that variable when the process starts. A running pod does not pick up a later change.
+
+Set the value to `127.0.0.1:6060`. That listens on the pod loopback, which is what a port-forward and must-gather use. Do not create a Service or a Route for port 6060. A value of `:6060` listens on every interface. An empty value or `0` leaves the endpoint off.
+
+After the new pod is running, the log says `pprof endpoint enabled` with the address, or `pprof endpoint disabled (default)`.
+
+**For OLM-based deployments:**
+
+Edit the Subscription and add the variable next to any existing entries under `spec.config.env`:
+
+```yaml
+spec:
+  config:
+    env:
+      - name: PPROF_BIND_ADDRESS
+        value: 127.0.0.1:6060
+
+```
+
+Saving the Subscription rolls the operator pod. The new pod reads the variable at startup.
+
+### Collect a profile
+
+The operator image does not include curl. Forward the port from your machine:
+
+```bash
+oc port-forward -n rhdh-operator deploy/rhdh-operator 6060:6060
+```
+
+In another terminal:
+
+```bash
+curl -sS http://127.0.0.1:6060/debug/pprof/heap -o heap.pb
+curl -sS http://127.0.0.1:6060/debug/pprof/allocs -o allocs.pb
+```
+
+`kubectl exec` into the operator container cannot collect the profile, because that container has no HTTP client. The endpoint is on pod loopback, so a port-forward is the way to reach it.
+
+### Analyze a profile
+
+`heap` is memory currently in use. `allocs` is memory allocated since the process started.
+
+```bash
+go tool pprof -top heap.pb
+go tool pprof -http=:8080 heap.pb
+```
+
+Use these when the operator is close to its memory limit or its memory keeps growing. The profile shows where the memory is held. It does not by itself prove a leak.
+
+### Security
+
+The profile contains stack traces from the operator process. Keep `PPROF_BIND_ADDRESS` on `127.0.0.1:6060`. Reach it with `oc port-forward` or `kubectl port-forward`. Do not publish port 6060 with a Service or a Route.
+
 ## Resource Deletion Policy
 
 When the Backstage CR configuration changes in a way that makes certain resources no longer needed (for example, switching from local database to external database), the operator **does not automatically delete** those orphaned resources.
