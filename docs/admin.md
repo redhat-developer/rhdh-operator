@@ -150,6 +150,22 @@ oc create configmap plugin-registry-mirror \
   -n rhdh-operator
 ```
 
+**Verifying mirror transformation:**
+
+With operator dynamic-plugin processing enabled (`OPERATOR_DP_PROCESSING=true`), verify that mirror transformation is working by checking the generated `packages.txt` in the operator-managed ConfigMap:
+
+```bash
+kubectl get configmap backstage-dynamic-plugins-<cr-name> -n <namespace> \
+  -o jsonpath='{.data.packages\.txt}{"\n"}'
+```
+
+The output shows the full mirrored OCI package URLs. For example, with the mirror configuration above:
+
+```
+oci://my-registry.example.com/quay-mirror/rhdh/backstage-plugin-catalog@sha256:abc123
+oci://my-registry.example.com/redhat-mirror/rhdh/plugin-foo:1.0.0
+```
+
 **Important notes:**
 
 - The ConfigMap must be created **before** the operator starts, or the operator must be restarted after creating/updating the ConfigMap
