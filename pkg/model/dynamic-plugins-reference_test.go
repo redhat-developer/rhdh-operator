@@ -466,6 +466,53 @@ func TestName(t *testing.T) {
 			package_: "oci://quay.io/rhdh/multi-plugin:1.0!plugin-v2!beta",
 			expected: "plugin-v2!beta",
 		},
+		// file: URL tests
+		{
+			name:     "file: URL lowercase",
+			package_: "file:/path/to/backstage-plugin-custom",
+			expected: "backstage-plugin-custom",
+		},
+		{
+			name:     "file: URL uppercase",
+			package_: "FILE:/path/to/backstage-plugin-custom",
+			expected: "backstage-plugin-custom",
+		},
+		{
+			name:     "file: URL mixed case",
+			package_: "File:/absolute/path/my-plugin",
+			expected: "my-plugin",
+		},
+		{
+			name:     "file: URL no path",
+			package_: "file:my-plugin",
+			expected: "my-plugin",
+		},
+		// npm package tests
+		{
+			name:     "npm scoped package with version",
+			package_: "@backstage/plugin-catalog@1.0.0",
+			expected: "plugin-catalog",
+		},
+		{
+			name:     "npm scoped package without version",
+			package_: "@backstage/plugin-techdocs",
+			expected: "plugin-techdocs",
+		},
+		{
+			name:     "npm unscoped package with version",
+			package_: "my-plugin@2.3.4",
+			expected: "my-plugin",
+		},
+		{
+			name:     "npm unscoped package without version",
+			package_: "backstage-plugin-kubernetes",
+			expected: "backstage-plugin-kubernetes",
+		},
+		{
+			name:     "npm scoped package complex version",
+			package_: "@redhat/plugin-foo@1.2.3-beta.4",
+			expected: "plugin-foo",
+		},
 	}
 
 	for _, tt := range tests {

@@ -252,6 +252,9 @@ func resolveRefReference(packageURL string, basePlugins []DynaPlugin) (string, e
 //   - oci://quay.io/rhdh/multi-plugin:1.0!plugin-A -> plugin-A
 //   - https://example.com/path/backstage-plugin-foo-1.0.0.tgz -> backstage-plugin-foo
 //   - ./dynamic-plugins/dist/backstage-plugin-techdocs -> backstage-plugin-techdocs
+//   - file:/path/to/backstage-plugin-custom -> backstage-plugin-custom
+//   - @backstage/plugin-catalog@1.0.0 -> plugin-catalog
+//   - my-plugin@2.3.4 -> my-plugin
 func (p *DynaPlugin) Name() string {
 	packageURL := p.Package
 
@@ -327,6 +330,37 @@ func (p *DynaPlugin) Name() string {
 			return packageURL[idx+1:]
 		}
 		return packageURL
+	}
+
+	// Handle file: URLs (case-insensitive scheme check per RFC 3986)
+	if p.HasSchemePrefix(filePrefix) {
+		// Remove file: prefix
+		path := packageURL[len(filePrefix):]
+		// Extract the last path component
+		if idx := strings.LastIndex(path, "/"); idx != -1 {
+			return path[idx+1:]
+		}
+		return path
+	}
+
+	// Handle npm packages (@scope/package@version or package@version)
+	// npm packages don't have a URL scheme - detect by @ prefix or lack of known schemes
+	if strings.HasPrefix(packageURL, "@") || !strings.Contains(packageURL, "://") {
+		name := packageURL
+
+		// For scoped packages (@scope/package@version), extract after last /
+		if strings.HasPrefix(name, "@") {
+			if idx := strings.LastIndex(name, "/"); idx != -1 {
+				name = name[idx+1:]
+			}
+		}
+
+		// Remove version (@1.0.0) if present
+		if idx := strings.Index(name, "@"); idx != -1 {
+			name = name[:idx]
+		}
+
+		return name
 	}
 
 	// Unknown protocol - return empty string
