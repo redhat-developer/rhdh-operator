@@ -487,6 +487,21 @@ func TestName(t *testing.T) {
 			package_: "file:my-plugin",
 			expected: "my-plugin",
 		},
+		{
+			name:     "file: URL directory with trailing slash",
+			package_: "file:/path/to/my-plugin/",
+			expected: "my-plugin",
+		},
+		{
+			name:     "file: URL directory with multiple trailing slashes",
+			package_: "file:/path/to/backstage-plugin-custom///",
+			expected: "backstage-plugin-custom",
+		},
+		{
+			name:     "file: URL relative directory with trailing slash",
+			package_: "file:./plugins/my-plugin/",
+			expected: "my-plugin",
+		},
 		// npm package tests
 		{
 			name:     "npm scoped package with version",
@@ -512,6 +527,26 @@ func TestName(t *testing.T) {
 			name:     "npm scoped package complex version",
 			package_: "@redhat/plugin-foo@1.2.3-beta.4",
 			expected: "plugin-foo",
+		},
+		{
+			name:     "npm prefixed unscoped package with version",
+			package_: "@npm:my-plugin@1.0.0",
+			expected: "my-plugin",
+		},
+		{
+			name:     "npm prefixed unscoped package without version",
+			package_: "@npm:backstage-plugin-kubernetes",
+			expected: "backstage-plugin-kubernetes",
+		},
+		{
+			name:     "npm prefixed scoped package with version",
+			package_: "@npm:@backstage/plugin-catalog@1.0.0",
+			expected: "plugin-catalog",
+		},
+		{
+			name:     "npm prefixed scoped package without version",
+			package_: "@npm:@backstage/plugin-techdocs",
+			expected: "plugin-techdocs",
 		},
 	}
 

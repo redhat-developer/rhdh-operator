@@ -336,6 +336,8 @@ func (p *DynaPlugin) Name() string {
 	if p.HasSchemePrefix(filePrefix) {
 		// Remove file: prefix
 		path := packageURL[len(filePrefix):]
+		// Remove trailing path separators (directory URLs can end with /)
+		path = strings.TrimRight(path, "/")
 		// Extract the last path component
 		if idx := strings.LastIndex(path, "/"); idx != -1 {
 			return path[idx+1:]
@@ -347,6 +349,9 @@ func (p *DynaPlugin) Name() string {
 	// npm packages don't have a URL scheme - detect by @ prefix or lack of known schemes
 	if strings.HasPrefix(packageURL, "@") || !strings.Contains(packageURL, "://") {
 		name := packageURL
+
+		// Remove @npm: prefix if present (as the fetcher does)
+		name = strings.TrimPrefix(name, "@npm:")
 
 		// For scoped packages (@scope/package@version), extract after last /
 		if strings.HasPrefix(name, "@") {
