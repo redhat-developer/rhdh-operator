@@ -85,7 +85,7 @@ The mirror configuration uses the same format and matching rules as OpenShift's 
 - The operator reads mirror configuration from an optional ConfigMap mounted at `/plugins-mirror/mirrors.yaml`
 - Plugin package URLs with `oci://` prefix are transformed using IDMS-style matching rules before being written to the init container's package list
 - Only OCI URLs are transformed - npm packages, HTTP URLs, and file paths remain unchanged
-- The transformed URLs are visible in the Backstage CR status under `status.plugins`
+- status.plugins lists enabled plugin names only and does not show full package URLs or digests
 
 **Configuration:**
 
@@ -125,12 +125,6 @@ data:
 kubectl rollout restart deployment rhdh-operator -n rhdh-operator
 ```
 
-3. Verify the transformed URLs in your Backstage CR status:
-
-```bash
-kubectl get backstage my-backstage -o jsonpath='{.status.plugins}' | jq
-```
-
 **Mirroring rules (based on IDMS):**
 
 - **Most specific namespace match**: When multiple sources match a plugin URL, the longest/most specific source wins. For example, if you have both `quay.io` and `quay.io/rhdh` configured, a plugin from `oci://quay.io/rhdh/plugin:1.0` will use the `quay.io/rhdh` mirror configuration.
@@ -154,6 +148,22 @@ oc get imagetagmirrorset rhdh-plugins -o jsonpath='{.spec.imageTagMirrors}' | \
 oc create configmap plugin-registry-mirror \
   --from-file=mirrors.yaml \
   -n rhdh-operator
+```
+
+**Verifying mirror transformation:**
+
+With operator dynamic-plugin processing enabled (`OPERATOR_DP_PROCESSING=true`), verify that mirror transformation is working by checking the generated `packages.txt` in the operator-managed ConfigMap:
+
+```bash
+kubectl get configmap backstage-dynamic-plugins-<cr-name> -n <namespace> \
+  -o jsonpath='{.data.packages\.txt}{"\n"}'
+```
+
+The output shows the full mirrored OCI package URLs. For example, with the mirror configuration above:
+
+```
+oci://my-registry.example.com/quay-mirror/rhdh/backstage-plugin-catalog@sha256:abc123
+oci://my-registry.example.com/redhat-mirror/rhdh/plugin-foo:1.0.0
 ```
 
 **Important notes:**
