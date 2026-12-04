@@ -3,7 +3,7 @@ kind: Component
 metadata:
   name: rhdh-operator
   title: RHDH Operator
-  description: Installs and reconciles RHDH on Kubernetes or OpenShift as an alternative to Helm.
+  description: Installs, configures, and reconciles Red Hat Developer Hub instances on Kubernetes and OpenShift.
   annotations:
     github.com/project-slug: redhat-developer/rhdh-operator
     backstage.io/source-location: url:https://github.com/redhat-developer/rhdh-operator/
