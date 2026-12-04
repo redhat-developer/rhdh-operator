@@ -1,14 +1,14 @@
 module github.com/redhat-developer/rhdh-operator
 
-go 1.27.0
+go 1.26.0
 
-toolchain go1.27.4
+toolchain go1.26.11
 
 // Tracks the go directive and must be updated together with it when the go
 // directive is intentionally bumped, on the main branch only. Release branches
 // inherit this pin at branch cut, where it preserves their runtime semantics if
 // the go directive is later raised for a security fix.
-godebug default=go1.27
+godebug default=go1.26
 
 require (
 	github.com/cyphar/filepath-securejoin v0.7.0
