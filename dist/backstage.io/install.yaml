@@ -3059,6 +3059,8 @@ spec:
           valueFrom:
             fieldRef:
               fieldPath: metadata.namespace
+        - name: ALLOW_INSECURE_PACKAGE_URLS
+          value: "false"
         image: quay.io/rhdh-community/operator:2.2.0
         livenessProbe:
           httpGet:

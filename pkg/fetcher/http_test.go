@@ -274,3 +274,60 @@ func computeSHA512Base64(data []byte) string {
 	hash := sha512.Sum512(data)
 	return base64.StdEncoding.EncodeToString(hash[:])
 }
+
+// ============================================================================
+// Redirect blocking tests
+// ============================================================================
+
+func TestHTTPFetcher_BlocksAllRedirects(t *testing.T) {
+	// Create tarball for final destination
+	tarball := createTestTarGz(t, map[string]string{"test.txt": "content"})
+
+	// Final server that serves the actual tarball
+	finalServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/gzip")
+		_, _ = w.Write(tarball)
+	}))
+	defer finalServer.Close()
+
+	// Redirect server that redirects to final server
+	redirectServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// NOSONAR - This is test code for a mock HTTP server, not user-facing redirect.
+		// The redirect destination (finalServer.URL) is controlled by the test, not user input.
+		http.Redirect(w, r, finalServer.URL+"/plugin.tar.gz", http.StatusFound)
+	}))
+	defer redirectServer.Close()
+
+	f := NewHTTPFetcher()
+	destDir := t.TempDir()
+
+	// Should fail - all redirects are blocked (returns 302 response, not 200)
+	err := f.Fetch(context.Background(), redirectServer.URL+"/plugin.tar.gz", destDir)
+	assert.Error(t, err)
+	// The error will be about HTTP status code (302 instead of 200)
+	assert.Contains(t, err.Error(), "HTTP 302")
+}
+
+func TestHTTPFetcher_DirectURLWorks(t *testing.T) {
+	// Create tarball
+	tarball := createTestTarGz(t, map[string]string{"test.txt": "direct download"})
+
+	// Server that serves tarball directly (no redirect)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/gzip")
+		_, _ = w.Write(tarball)
+	}))
+	defer server.Close()
+
+	f := NewHTTPFetcher()
+	destDir := t.TempDir()
+
+	// Should succeed - direct URLs work fine
+	err := f.Fetch(context.Background(), server.URL+"/plugin.tar.gz", destDir)
+	require.NoError(t, err)
+	assert.FileExists(t, filepath.Join(destDir, "test.txt"))
+
+	data, err := os.ReadFile(filepath.Join(destDir, "test.txt"))
+	require.NoError(t, err)
+	assert.Equal(t, "direct download", string(data))
+}

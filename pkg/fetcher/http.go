@@ -14,9 +14,20 @@ type HTTPFetcher struct {
 	client *http.Client
 }
 
-// NewHTTPFetcher creates a new HTTP fetcher
+// NewHTTPFetcher creates a new HTTP fetcher that blocks all redirects.
+// Package URLs should point directly to plugin tarballs, not redirect elsewhere.
+// Blocking redirects prevents redirect-based attacks and enforces correct configuration.
 func NewHTTPFetcher() *HTTPFetcher {
-	return &HTTPFetcher{client: http.DefaultClient}
+	client := &http.Client{
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			// Block all redirects - package URLs must point directly to tarballs
+			// Returning ErrUseLastResponse tells the client to return the redirect response
+			// without following it, allowing us to detect and reject redirected URLs
+			return http.ErrUseLastResponse
+		},
+	}
+
+	return &HTTPFetcher{client: client}
 }
 
 // Fetch downloads from HTTP URL and extracts to destDir

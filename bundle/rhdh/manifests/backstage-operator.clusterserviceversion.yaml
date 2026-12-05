@@ -42,7 +42,7 @@ metadata:
     categories: Developer Tools
     certified: "true"
     containerImage: registry.redhat.io/rhdh/rhdh-rhel10-operator:2.2
-    createdAt: "2026-10-16T18:09:25Z"
+    createdAt: "2026-12-04T11:24:46Z"
     description: Red Hat Developer Hub is a Red Hat supported version of Backstage.
       It comes with pre-built plug-ins and configuration settings, supports use of
       an external database, and can help streamline the process of setting up a self-managed
@@ -353,6 +353,8 @@ spec:
                   valueFrom:
                     fieldRef:
                       fieldPath: metadata.namespace
+                - name: ALLOW_INSECURE_PACKAGE_URLS
+                  value: "false"
                 image: quay.io/rhdh-community/operator:2.2.0
                 livenessProbe:
                   httpGet:

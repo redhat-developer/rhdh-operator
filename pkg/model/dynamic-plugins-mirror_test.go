@@ -192,6 +192,27 @@ func TestApplyMirror(t *testing.T) {
 			},
 			expected: "oci://mirror.example.com/local/plugin:1.0", // Mirrored - exact match followed by /
 		},
+		// RFC 3986 case-insensitive URI scheme tests
+		{
+			name: "uppercase OCI scheme is mirrored",
+			ref:  "OCI://quay.io/rhdh/plugin:1.0",
+			mirrors: &ImageDigestMirrors{
+				ImageMirrors: []ImageDigestMirror{
+					{Source: "quay.io", Mirrors: []string{"mirror.example.com/quay"}},
+				},
+			},
+			expected: "oci://mirror.example.com/quay/rhdh/plugin:1.0",
+		},
+		{
+			name: "mixed case OCI scheme is mirrored",
+			ref:  "Oci://registry.access.redhat.com/rhdh/plugin@sha256:abc123",
+			mirrors: &ImageDigestMirrors{
+				ImageMirrors: []ImageDigestMirror{
+					{Source: "registry.access.redhat.com", Mirrors: []string{"internal-mirror.example.com/redhat"}},
+				},
+			},
+			expected: "oci://internal-mirror.example.com/redhat/rhdh/plugin@sha256:abc123",
+		},
 	}
 
 	for _, tt := range tests {

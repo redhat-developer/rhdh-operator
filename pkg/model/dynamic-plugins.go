@@ -34,6 +34,7 @@ const dynamicPluginInitContainerName = "install-dynamic-plugins"
 const DynamicPluginsFile = "dynamic-plugins.yaml"
 const OperatorDPProcessingEnvVar = "OPERATOR_DP_PROCESSING"
 const InstallDpImageEnvVar = "RELATED_IMAGE_plugin_installer"
+const AllowInsecurePackageURLsEnvVar = "ALLOW_INSECURE_PACKAGE_URLS"
 
 type DynamicPluginsFactory struct{}
 

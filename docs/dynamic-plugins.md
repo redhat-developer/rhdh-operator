@@ -223,8 +223,9 @@ spec:
 | `oci://...{{inherit}}` | Catalog reference | Look up plugin by name, returns full package URL |
 | `oci://...` | Direct link | OCI image reference (no resolution) |
 | `https://...` | Direct link | HTTPS URL to plugin archive |
-| `http://...` | Direct link | HTTP URL to plugin archive |
+| `http://...` | Direct link | HTTP URL to plugin archive (⚠️ blocked by default since v2.2.0) |
 | `./path` | Direct link | Local filesystem path |
+| `file:...` | Direct link | Absolute file path (⚠️ blocked by default since v2.2.0) |
 
 ## Plugin URL References
 

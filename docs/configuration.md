@@ -763,17 +763,64 @@ The Operator can configure [Dynamic Plugins](https://github.com/redhat-developer
 
 Each plugin can be configured with the following fields:
 - `package` (required): Plugin package reference. Supported formats:
-  - `ref://plugin-name` - Reference from the default catalog
-  - `oci://registry/image@digest` or `oci://registry/image:tag` - OCI image
-  - `@scope/package-name` - npm package
-  - `https://example.com/plugin.tgz` - HTTP/HTTPS URL
-  - `file://path/to/plugin` - File path
+  - **Production (Recommended):**
+    - `oci://registry/image@sha256:digest` - OCI image with digest (most secure)
+    - `https://example.com/plugin.tgz` - HTTPS URL (use with `integrity` field)
+    - `ref://plugin-name` - Reference from the default catalog
+    - `@scope/package-name` - npm package
+    - `./dynamic-plugins/dist/plugin` - Pre-bundled plugin in container image
+  - **Development/Testing Only:**
+    - `http://example.com/plugin.tgz` - HTTP URL (blocked by default, vulnerable to MITM)
+    - `file:/path/to/plugin` - Absolute file path (blocked by default, no integrity verification)
 - `enabled` (optional): Enable/disable the plugin. Defaults to `true` if not specified.
 - `pluginConfig` (optional): Plugin-specific configuration as arbitrary YAML.
 - `integrity` (optional): Integrity checksum for the plugin package.
 - `includes` (optional, ConfigMap only): Array of local dynamic plugin files to include (e.g., `dynamic-plugins.default.yaml`). Only supported in init container processing mode. Not supported when using operator-processed dynamic plugins (`OPERATOR_DP_PROCESSING=true`).
 
 **Note:** The legacy per-plugin `disabled` key in `dynamic-plugins.yaml` remains supported but is deprecated. Use `enabled` for new or updated entries.
+
+**Package URL Security:**
+
+Since version 2.2.0, the operator enforces secure package sources by default to prevent security vulnerabilities. In earlier versions, `file:` and `http://` URLs were allowed without restriction.
+
+- ✅ **Allowed in production:** `oci://` with digest, `https://`, `ref://`, npm packages, `./` paths
+- ❌ **Blocked by default:** `file:` URLs (no integrity verification), `http://` URLs (MITM attacks)
+
+If you use `file:` or `http://` package URLs, reconciliation will fail with an error message indicating the plugin name and suggesting alternatives.
+
+**For Development/Testing Only:**
+
+Since version 2.2.0, to allow insecure package URLs in development or testing environments, set the `ALLOW_INSECURE_PACKAGE_URLS` environment variable to `true` on the operator deployment.
+
+**If using Operator Lifecycle Manager (OLM):**
+
+Edit the Subscription resource:
+
+```yaml
+apiVersion: operators.coreos.com/v1alpha1
+kind: Subscription
+metadata:
+  name: rhdh-operator
+  namespace: rhdh-operator
+spec:
+  config:
+    env:
+      - name: ALLOW_INSECURE_PACKAGE_URLS
+        value: "true"
+```
+
+**If managing the operator deployment directly:**
+
+```bash
+kubectl set env deployment/operator -n backstage-system ALLOW_INSECURE_PACKAGE_URLS=true
+```
+
+**Warning:** `ALLOW_INSECURE_PACKAGE_URLS=true` disables production safety checks. Only use in development/testing environments with trusted sources.
+
+**Production Best Practices:**
+- Use `oci://` URLs with SHA256 digests for cryptographic verification
+- Use `https://` URLs with `integrity` field for checksum verification
+- Never use `http://` or `file:` URLs in production clusters
 
 **Configuration Options:**
 
