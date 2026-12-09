@@ -114,6 +114,27 @@
       "pinDigests": false
     },
     {
+      "description": "Separate Hermeto patch updates into their own automerging PR so a broken Hermeto bump cannot block other docker updates",
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchPackageNames": [
+        "quay.io/konflux-ci/hermeto"
+      ],
+      "matchUpdateTypes": [
+        "patch"
+      ],
+      "groupName": "hermeto",
+      "groupSlug": "hermeto",
+      "additionalBranchPrefix": "hermeto ",
+      "matchBaseBranches": [
+        "main",
+        "/^release-1\\.(9|\\d{2,}).*/",
+        "/^release-([2-9]|\\d{2,})\\..*/"
+      ],
+      "automerge": true
+    },
+    {
       "description": "Do NOT generate PRs for major go dependency updates ",
       "enabled": false,
       "matchDatasources": [
