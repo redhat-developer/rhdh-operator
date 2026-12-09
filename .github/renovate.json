@@ -201,10 +201,14 @@
     {
       "customType": "regex",
       "managerFilePatterns": [
-        "/^Makefile$/"
+        "/^Makefile$/",
+        "/^\\.github/actions/docker-build/action\\.ya?ml$/",
+        "/^scripts/local-hermeto-build\\.sh$/"
       ],
       "matchStrings": [
-        "# renovate: datasource=docker depName=(?<depName>\\S+)\\nHERMETO_IMAGE \\?= \\S+:(?<currentValue>\\S+)"
+        "# renovate: datasource=docker depName=(?<depName>\\S+)\\nHERMETO_IMAGE \\?= \\S+:(?<currentValue>\\S+)",
+        "# renovate: datasource=docker depName=(?<depName>\\S+)\\n\\s*echo \"HERMETO_IMAGE=\\S+:(?<currentValue>[^\"\\s]+)\"",
+        "# renovate: datasource=docker depName=(?<depName>\\S+)\\nreadonly HERMETO_IMAGE='\\S+:(?<currentValue>[^'\\s]+)'"
       ],
       "datasourceTemplate": "docker",
       "versioningTemplate": "docker"
