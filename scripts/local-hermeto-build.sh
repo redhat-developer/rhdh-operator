@@ -22,6 +22,7 @@ set -euo pipefail
 # Constants
 #######################################
 readonly LOCAL_CACHE_BASEDIR='./hermeto-cache/'
+# renovate: datasource=docker depName=quay.io/konflux-ci/hermeto
 readonly HERMETO_IMAGE='quay.io/konflux-ci/hermeto:0.65.1'
 
 # Target platform for cross-builds (e.g., linux/arm64, linux/amd64)
