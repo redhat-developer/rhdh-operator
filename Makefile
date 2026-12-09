@@ -476,9 +476,9 @@ GINKGO ?= $(LOCALBIN)/ginkgo-$(GINKGO_VERSION)
 KUSTOMIZE_VERSION ?= v5.4.2
 CONTROLLER_TOOLS_VERSION ?= v0.20.0
 ENVTEST_VERSION ?= $(shell go list -m -f '{{if .Replace}}{{.Replace.Version}}{{else}}{{.Version}}{{end}}' sigs.k8s.io/controller-runtime | awk -F'[v.]' '{printf "release-%d.%d", $$2, $$3}')
-GOLANGCI_LINT_VERSION ?= v2.6.2
+GOLANGCI_LINT_VERSION ?= v2.16.0
 GOIMPORTS_VERSION ?= v0.16.1
-GOSEC_VERSION ?= v2.22.8
+GOSEC_VERSION ?= v2.27.1
 GINKGO_VERSION ?= v2.22.2
 
 ## Gosec options - default format is sarif so we can integrate with Github code scanning
