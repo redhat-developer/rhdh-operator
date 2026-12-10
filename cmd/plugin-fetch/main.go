@@ -100,21 +100,21 @@ func main() {
 		}
 	}()
 
-	// Build base OCI options (shared by plugins and catalog index)
-	var baseOciOpts []fetcher.OCIOption
-	if insecure {
-		baseOciOpts = append(baseOciOpts, fetcher.WithInsecure())
-	}
-	if skipTLSVerify {
-		baseOciOpts = append(baseOciOpts, fetcher.WithSkipTLSVerify())
+	// Transport security, applied identically to OCI, HTTPS and NPM downloads
+	sec := fetcher.Security{
+		Insecure:      insecure,
+		SkipTLSVerify: skipTLSVerify,
 	}
 	if caFile != "" {
 		caCert, err := os.ReadFile(caFile)
 		if err != nil {
 			fatal(termLog, startTime, "Error reading CA file: %v", err)
 		}
-		baseOciOpts = append(baseOciOpts, fetcher.WithCACert(caCert))
+		sec.CACert = caCert
 	}
+
+	// Build base OCI options (shared by plugins and catalog index)
+	baseOciOpts := []fetcher.OCIOption{fetcher.WithOCISecurity(sec)}
 	if dockerConfig != "" {
 		secret, err := os.ReadFile(dockerConfig)
 		if err != nil {
@@ -146,6 +146,7 @@ func main() {
 
 	// Create fetcher
 	f := fetcher.New(
+		fetcher.WithSecurity(sec),
 		fetcher.WithOCIOptions(ociOpts...),
 		fetcher.WithNPMOptions(npmOpts...),
 	)

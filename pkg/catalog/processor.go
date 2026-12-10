@@ -116,15 +116,16 @@ func (p *Processor) fetch(ctx context.Context, cat CatalogInput) ([]byte, error)
 	fetchCtx, cancel := context.WithTimeout(ctx, OCIFetchTimeout)
 	defer cancel()
 
-	var opts []fetcher.OCIOption
-	if cat.SkipTLSVerify {
-		opts = append(opts, fetcher.WithSkipTLSVerify())
+	// A single Security value, so that skipTLSVerify and certificateAuthority compose
+	// rather than the later option discarding the transport built by the earlier one.
+	opts := []fetcher.OCIOption{
+		fetcher.WithOCISecurity(fetcher.Security{
+			SkipTLSVerify: cat.SkipTLSVerify,
+			CACert:        cat.CACert,
+		}),
 	}
 	if cat.DockerConfig != nil {
 		opts = append(opts, fetcher.WithDockerConfig(cat.DockerConfig))
-	}
-	if cat.CACert != nil {
-		opts = append(opts, fetcher.WithCACert(cat.CACert))
 	}
 
 	ociFetcher := fetcher.NewOCIFetcher(opts...)

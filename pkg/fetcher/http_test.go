@@ -6,6 +6,8 @@ import (
 	"compress/gzip"
 	"context"
 	"crypto/sha512"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/base64"
 	"net/http"
 	"net/http/httptest"
@@ -276,22 +278,35 @@ func computeSHA512Base64(data []byte) string {
 }
 
 // ============================================================================
-// Redirect blocking tests
+// Redirect policy tests
 // ============================================================================
 
-func TestHTTPFetcher_BlocksAllRedirects(t *testing.T) {
-	// Create tarball for final destination
+// trustTLS points the fetcher's client at the given TLS test servers' certificates,
+// so that an HTTPS redirect chain can be exercised without disabling verification.
+func trustTLS(t *testing.T, f *HTTPFetcher, servers ...*httptest.Server) {
+	t.Helper()
+	pool := x509.NewCertPool()
+	for _, s := range servers {
+		pool.AddCert(s.Certificate())
+	}
+	f.client.Transport = &http.Transport{TLSClientConfig: &tls.Config{
+		RootCAs:    pool,
+		MinVersion: tls.VersionTLS12,
+	}}
+}
+
+func TestHTTPFetcher_BlocksRedirectToHTTP(t *testing.T) {
 	tarball := createTestTarGz(t, map[string]string{"test.txt": "content"})
 
-	// Final server that serves the actual tarball
+	// Plaintext server that would serve the tarball
 	finalServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/gzip")
 		_, _ = w.Write(tarball)
 	}))
 	defer finalServer.Close()
 
-	// Redirect server that redirects to final server
-	redirectServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	// HTTPS server that downgrades the transfer to plaintext
+	redirectServer := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// NOSONAR - This is test code for a mock HTTP server, not user-facing redirect.
 		// The redirect destination (finalServer.URL) is controlled by the test, not user input.
 		http.Redirect(w, r, finalServer.URL+"/plugin.tar.gz", http.StatusFound)
@@ -299,13 +314,82 @@ func TestHTTPFetcher_BlocksAllRedirects(t *testing.T) {
 	defer redirectServer.Close()
 
 	f := NewHTTPFetcher()
+	trustTLS(t, f, redirectServer)
 	destDir := t.TempDir()
 
-	// Should fail - all redirects are blocked (returns 302 response, not 200)
 	err := f.Fetch(context.Background(), redirectServer.URL+"/plugin.tar.gz", destDir)
-	assert.Error(t, err)
-	// The error will be about HTTP status code (302 instead of 200)
-	assert.Contains(t, err.Error(), "HTTP 302")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "refusing to follow redirect to non-HTTPS URL")
+	assert.NoFileExists(t, filepath.Join(destDir, "test.txt"))
+}
+
+func TestHTTPFetcher_FollowsRedirectToHTTPS(t *testing.T) {
+	tarball := createTestTarGz(t, map[string]string{"test.txt": "redirected"})
+
+	finalServer := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/gzip")
+		_, _ = w.Write(tarball)
+	}))
+	defer finalServer.Close()
+
+	// Mirrors the common registry/CDN pattern: redirect to a blob URL on another host.
+	redirectServer := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// NOSONAR - test-controlled redirect destination, not user input.
+		http.Redirect(w, r, finalServer.URL+"/blob.tar.gz", http.StatusFound)
+	}))
+	defer redirectServer.Close()
+
+	f := NewHTTPFetcher()
+	trustTLS(t, f, redirectServer, finalServer)
+	destDir := t.TempDir()
+
+	err := f.Fetch(context.Background(), redirectServer.URL+"/plugin.tar.gz", destDir)
+	require.NoError(t, err)
+
+	data, err := os.ReadFile(filepath.Join(destDir, "test.txt"))
+	require.NoError(t, err)
+	assert.Equal(t, "redirected", string(data))
+}
+
+func TestHTTPFetcher_AllowsRedirectToHTTPWhenInsecure(t *testing.T) {
+	tarball := createTestTarGz(t, map[string]string{"test.txt": "downgraded"})
+
+	finalServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/gzip")
+		_, _ = w.Write(tarball)
+	}))
+	defer finalServer.Close()
+
+	redirectServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// NOSONAR - test-controlled redirect destination, not user input.
+		http.Redirect(w, r, finalServer.URL+"/plugin.tar.gz", http.StatusFound)
+	}))
+	defer redirectServer.Close()
+
+	f := NewHTTPFetcher(WithHTTPSecurity(Security{Insecure: true}))
+	destDir := t.TempDir()
+
+	err := f.Fetch(context.Background(), redirectServer.URL+"/plugin.tar.gz", destDir)
+	require.NoError(t, err)
+	assert.FileExists(t, filepath.Join(destDir, "test.txt"))
+}
+
+// TestHTTPFetcher_CapsRedirectChain covers the limit net/http applies only when
+// CheckRedirect is nil, and which therefore has to be enforced by the policy itself.
+func TestHTTPFetcher_CapsRedirectChain(t *testing.T) {
+	var server *httptest.Server
+	server = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// NOSONAR - test-controlled redirect destination, not user input.
+		http.Redirect(w, r, server.URL+"/again.tar.gz", http.StatusFound)
+	}))
+	defer server.Close()
+
+	f := NewHTTPFetcher()
+	trustTLS(t, f, server)
+
+	err := f.Fetch(context.Background(), server.URL+"/plugin.tar.gz", t.TempDir())
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "stopped after 10 redirects")
 }
 
 func TestHTTPFetcher_DirectURLWorks(t *testing.T) {

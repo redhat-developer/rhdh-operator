@@ -2,8 +2,6 @@ package fetcher
 
 import (
 	"context"
-	"crypto/tls"
-	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -23,21 +21,23 @@ const PluginAnnotation = "io.backstage.dynamic-packages"
 
 // OCIFetcher fetches artifacts from OCI registries
 type OCIFetcher struct {
+	sec        Security
 	transport  http.RoundTripper
 	keychain   authn.Keychain
 	pluginMode bool // if true, validate io.backstage.dynamic-packages annotation
-	insecure   bool // if true, use HTTP protocol and skip TLS verification
 }
 
 // NewOCIFetcher creates a new OCI fetcher
 func NewOCIFetcher(opts ...OCIOption) *OCIFetcher {
 	c := &OCIFetcher{
-		transport: http.DefaultTransport,
-		keychain:  authn.DefaultKeychain,
+		keychain: authn.DefaultKeychain,
 	}
 	for _, opt := range opts {
 		opt(c)
 	}
+	// Built once, after every option has contributed, so that TLS settings compose
+	// instead of each option replacing the transport built by the previous one.
+	c.transport = c.sec.transport()
 	return c
 }
 
@@ -48,49 +48,41 @@ func NewOCIFetcher(opts ...OCIOption) *OCIFetcher {
 // OCIOption configures the OCIFetcher
 type OCIOption func(*OCIFetcher)
 
+// WithOCISecurity applies shared transport security settings (see Security).
+func WithOCISecurity(sec Security) OCIOption {
+	return func(c *OCIFetcher) {
+		c.sec = sec
+	}
+}
+
 // WithSkipTLSVerify skips TLS certificate verification while keeping HTTPS protocol.
 // Use this for HTTPS registries with self-signed or untrusted certificates.
 // The connection remains encrypted (HTTPS), only certificate validation is skipped.
 // Not recommended for production use.
 func WithSkipTLSVerify() OCIOption {
 	return func(c *OCIFetcher) {
-		c.transport = &http.Transport{
-			Proxy:           http.ProxyFromEnvironment,
-			TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, //nolint:gosec
-		}
+		c.sec.SkipTLSVerify = true
 	}
 }
 
-// WithInsecure enables plain HTTP protocol and disables TLS certificate verification.
+// WithInsecure enables the plain HTTP protocol for registry access.
 // This applies to ALL registries accessed by this fetcher.
 // WARNING: Exposes credentials over plain text. Use only for HTTP-only registries.
-// When enabled:
-// - Uses HTTP protocol instead of HTTPS
-// - Skips TLS certificate verification for any HTTPS fallback
+//
+// This does NOT skip TLS certificate verification; combine it with WithSkipTLSVerify
+// if an HTTPS registry with an untrusted certificate is also involved.
 func WithInsecure() OCIOption {
 	return func(c *OCIFetcher) {
-		c.insecure = true
-		c.transport = &http.Transport{
-			Proxy:           http.ProxyFromEnvironment,
-			TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, //nolint:gosec
-		}
+		c.sec.Insecure = true
 	}
 }
 
-// WithCACert adds a custom CA certificate
+// WithCACert adds a custom CA certificate.
+// An unparseable bundle falls back to the system CA pool, so the problem surfaces as a
+// clear TLS verification error at fetch time rather than as a silently trusting client.
 func WithCACert(caCert []byte) OCIOption {
 	return func(c *OCIFetcher) {
-		pool := x509.NewCertPool()
-		if !pool.AppendCertsFromPEM(caCert) {
-			// Invalid CA cert - log error but don't configure custom transport
-			// This will fall back to system CA pool, preventing silent failures
-			// The fetch will fail with a clear TLS verification error if needed
-			return
-		}
-		c.transport = &http.Transport{
-			Proxy:           http.ProxyFromEnvironment,
-			TLSClientConfig: &tls.Config{RootCAs: pool},
-		}
+		c.sec.CACert = caCert
 	}
 }
 
@@ -145,7 +137,7 @@ func (c *OCIFetcher) Fetch(ctx context.Context, ref string, destDir string) erro
 	// 2. Parse reference
 	var imgRef name.Reference
 	var err error
-	if c.insecure {
+	if c.sec.Insecure {
 		// Use HTTP protocol and allow insecure registries
 		imgRef, err = name.ParseReference(ref, name.Insecure)
 	} else {

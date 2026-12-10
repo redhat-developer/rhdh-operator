@@ -11,6 +11,7 @@ import (
 	"hash"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 )
@@ -20,29 +21,45 @@ type NPMFetcher struct {
 	registryURL        string
 	authToken          string
 	skipIntegrityCheck bool
+	sec                Security
 	client             *http.Client
 }
 
 // NPMOption configures the NPM fetcher
 type NPMOption func(*NPMFetcher)
 
-// NewNPMFetcher creates a new NPM fetcher
+// NewNPMFetcher creates a new NPM fetcher.
+//
+// The fetcher owns its http.Client rather than sharing http.DefaultClient, so that the
+// redirect policy in Security applies here without reaching every other user of the
+// default client in the process. The redirect check matters more on this path than
+// elsewhere: requests carry an Authorization bearer token, and net/http decides whether
+// to forward that header across a redirect by comparing hosts only - the scheme is not
+// part of the test - so a same-host HTTPS-to-HTTP redirect would otherwise put the
+// token on the wire in cleartext.
 func NewNPMFetcher(opts ...NPMOption) *NPMFetcher {
 	f := &NPMFetcher{
 		registryURL: "https://registry.npmjs.org",
-		client:      http.DefaultClient,
 	}
 	for _, opt := range opts {
 		opt(f)
 	}
+	f.client = f.sec.httpClient()
 	return f
 }
 
-// WithNPMRegistry sets the NPM registry URL
-func WithNPMRegistry(url string) NPMOption {
+// WithNPMSecurity applies shared transport security settings (see Security).
+func WithNPMSecurity(sec Security) NPMOption {
 	return func(f *NPMFetcher) {
-		if url != "" {
-			f.registryURL = strings.TrimSuffix(url, "/")
+		f.sec = sec
+	}
+}
+
+// WithNPMRegistry sets the NPM registry URL
+func WithNPMRegistry(registryURL string) NPMOption {
+	return func(f *NPMFetcher) {
+		if registryURL != "" {
+			f.registryURL = strings.TrimSuffix(registryURL, "/")
 		}
 	}
 }
@@ -117,8 +134,36 @@ func (f *NPMFetcher) Fetch(ctx context.Context, pkg string, destDir string) erro
 	return f.FetchWithIntegrity(ctx, pkg, destDir, "")
 }
 
+// requireHTTPS rejects a plaintext URL unless Security.Insecure is set.
+//
+// Unlike plugin package URLs, neither of the URLs checked here passes through the
+// operator's ALLOW_INSECURE_PACKAGE_URLS validation: the registry URL is container-side
+// configuration (NPM_REGISTRY, or the registry= line of a mounted .npmrc), and the
+// tarball URL is supplied by the registry at fetch time. Both carry the Authorization
+// bearer token, so plaintext would disclose the token as well as the payload.
+func (f *NPMFetcher) requireHTTPS(what, rawURL string) error {
+	if f.sec.Insecure {
+		return nil
+	}
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return fmt.Errorf("invalid %s URL %q: %w", what, rawURL, err)
+	}
+	// url.Parse lowercases the scheme, so a plain comparison is sufficient.
+	if u.Scheme != "https" {
+		return fmt.Errorf("refusing to use non-HTTPS %s URL %q: it would expose the registry "+
+			"credentials and the package payload in cleartext. For development only, set INSECURE=true "+
+			"on the install-dynamic-plugins container", what, u.Redacted())
+	}
+	return nil
+}
+
 // FetchWithIntegrity downloads NPM package with optional integrity verification
 func (f *NPMFetcher) FetchWithIntegrity(ctx context.Context, pkg string, destDir string, userIntegrity string) error {
+	if err := f.requireHTTPS("registry", f.registryURL); err != nil {
+		return err
+	}
+
 	// Parse package name and version
 	name, version := parseNPMPackage(pkg)
 
@@ -134,6 +179,11 @@ func (f *NPMFetcher) FetchWithIntegrity(ctx context.Context, pkg string, destDir
 	// Get version-specific metadata from registry (includes integrity)
 	tarballURL, registryIntegrity, err := f.getVersionMetadata(ctx, name, version)
 	if err != nil {
+		return err
+	}
+
+	// The registry chooses this URL, so it gets the same check as a redirect target.
+	if err := f.requireHTTPS("tarball", tarballURL); err != nil {
 		return err
 	}
 

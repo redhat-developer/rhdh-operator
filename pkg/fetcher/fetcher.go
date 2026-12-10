@@ -10,6 +10,11 @@ import (
 
 // Fetcher downloads plugins/artifacts from various sources
 type Fetcher struct {
+	sec      Security
+	ociOpts  []OCIOption
+	httpOpts []HTTPOption
+	npmOpts  []NPMOption
+
 	oci  *OCIFetcher
 	http *HTTPFetcher
 	npm  *NPMFetcher
@@ -18,30 +23,56 @@ type Fetcher struct {
 // FetcherOption configures the Fetcher
 type FetcherOption func(*Fetcher)
 
-// New creates a new Fetcher with the given options
+// New creates a new Fetcher with the given options.
+//
+// Options are collected first and the per-protocol fetchers built afterwards, so that
+// the order in which they are passed does not matter and WithSecurity is not undone by
+// a later WithOCIOptions.
 func New(opts ...FetcherOption) *Fetcher {
-	f := &Fetcher{
-		oci:  NewOCIFetcher(),
-		http: NewHTTPFetcher(),
-		npm:  NewNPMFetcher(),
-	}
+	f := &Fetcher{}
 	for _, opt := range opts {
 		opt(f)
 	}
+
+	// Security first, so an explicit per-protocol option can still override it.
+	f.oci = NewOCIFetcher(append([]OCIOption{WithOCISecurity(f.sec)}, f.ociOpts...)...)
+	f.http = NewHTTPFetcher(append([]HTTPOption{WithHTTPSecurity(f.sec)}, f.httpOpts...)...)
+	f.npm = NewNPMFetcher(append([]NPMOption{WithNPMSecurity(f.sec)}, f.npmOpts...)...)
+
 	return f
+}
+
+// WithSecurity applies the same transport security settings to every protocol, so that
+// one set of flags means the same thing whether a plugin arrives over OCI, HTTPS or NPM.
+//
+// Note that the redirect policy in Security reaches the HTTP and NPM fetchers only: the
+// OCI path hands a RoundTripper to go-containerregistry, which builds its own
+// http.Client internally and exposes no CheckRedirect hook. The TLS settings apply to
+// all three.
+func WithSecurity(sec Security) FetcherOption {
+	return func(f *Fetcher) {
+		f.sec = sec
+	}
 }
 
 // WithOCIOptions configures the OCI fetcher with the given options
 func WithOCIOptions(opts ...OCIOption) FetcherOption {
 	return func(f *Fetcher) {
-		f.oci = NewOCIFetcher(opts...)
+		f.ociOpts = append(f.ociOpts, opts...)
+	}
+}
+
+// WithHTTPOptions configures the HTTP fetcher with the given options
+func WithHTTPOptions(opts ...HTTPOption) FetcherOption {
+	return func(f *Fetcher) {
+		f.httpOpts = append(f.httpOpts, opts...)
 	}
 }
 
 // WithNPMOptions configures the NPM fetcher with the given options
 func WithNPMOptions(opts ...NPMOption) FetcherOption {
 	return func(f *Fetcher) {
-		f.npm = NewNPMFetcher(opts...)
+		f.npmOpts = append(f.npmOpts, opts...)
 	}
 }
 

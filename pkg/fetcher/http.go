@@ -11,23 +11,33 @@ import (
 
 // HTTPFetcher downloads plugins from HTTP/HTTPS URLs
 type HTTPFetcher struct {
+	sec    Security
 	client *http.Client
 }
 
-// NewHTTPFetcher creates a new HTTP fetcher that blocks all redirects.
-// Package URLs should point directly to plugin tarballs, not redirect elsewhere.
-// Blocking redirects prevents redirect-based attacks and enforces correct configuration.
-func NewHTTPFetcher() *HTTPFetcher {
-	client := &http.Client{
-		CheckRedirect: func(req *http.Request, via []*http.Request) error {
-			// Block all redirects - package URLs must point directly to tarballs
-			// Returning ErrUseLastResponse tells the client to return the redirect response
-			// without following it, allowing us to detect and reject redirected URLs
-			return http.ErrUseLastResponse
-		},
-	}
+// HTTPOption configures the HTTP fetcher
+type HTTPOption func(*HTTPFetcher)
 
-	return &HTTPFetcher{client: client}
+// NewHTTPFetcher creates a new HTTP fetcher.
+//
+// By default it follows redirects only to HTTPS targets, capped at maxRedirects.
+// The package URL itself is validated by the operator before reaching this fetcher
+// (see DynaPlugin.ValidatePackageURLSecurity), but a redirect target is chosen by the
+// remote server at fetch time and can only be checked here. See Security.
+func NewHTTPFetcher(opts ...HTTPOption) *HTTPFetcher {
+	f := &HTTPFetcher{}
+	for _, opt := range opts {
+		opt(f)
+	}
+	f.client = f.sec.httpClient()
+	return f
+}
+
+// WithHTTPSecurity applies shared transport security settings (see Security).
+func WithHTTPSecurity(sec Security) HTTPOption {
+	return func(f *HTTPFetcher) {
+		f.sec = sec
+	}
 }
 
 // Fetch downloads from HTTP URL and extracts to destDir

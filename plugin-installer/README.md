@@ -99,9 +99,9 @@ All configuration is via environment variables.
 | `NPM_CONFIG_USERCONFIG` | `~/.npmrc` | Path to .npmrc file |
 | `SKIP_INTEGRITY_CHECK` | `false` | Skip integrity verification |
 | `DOCKER_CONFIG` | | Path to docker config.json for OCI registry auth |
-| `CA_FILE` | | Path to CA certificate file for TLS |
-| `INSECURE` | `false` | Enable plain HTTP protocol for registries. WARNING: Exposes credentials in plain text. |
-| `SKIP_TLS_VERIFY` | `false` | Skip TLS certificate verification for HTTPS registries (connection remains encrypted) |
+| `CA_FILE` | | Path to CA certificate file for TLS. Applies to OCI, HTTPS and NPM downloads |
+| `INSECURE` | `false` | Allow plaintext HTTP: plain-HTTP OCI registries, plaintext NPM registry and tarball URLs, and redirects that leave HTTPS for HTTP. WARNING: exposes credentials and payloads in plain text. Does **not** skip certificate verification — combine with `SKIP_TLS_VERIFY` if needed |
+| `SKIP_TLS_VERIFY` | `false` | Skip TLS certificate verification (connection remains encrypted). Applies to OCI, HTTPS and NPM downloads |
 | `PLUGIN_MODE` | `true` | Enable plugin mode: validate annotation and extract plugin subdirectory |
 | `CATALOG_INDEX_IMAGE` | | OCI image containing catalog-entities for Extensions UI |
 | `CATALOG_ENTITIES_EXTRACT_DIR` | `/tmp/extensions` | Directory for extracted catalog entities |

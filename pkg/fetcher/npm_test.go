@@ -338,3 +338,86 @@ func TestNPMFetcher_404Error(t *testing.T) {
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "404")
 }
+
+// ============================================================================
+// Tests: transport security on the NPM path
+// ============================================================================
+
+// npmRegistryHandler serves the version metadata and tarball endpoints that
+// FetchWithIntegrity walks through, pointing at tarballURL for the download.
+func npmRegistryHandler(t *testing.T, tarball []byte, tarballURL string) http.HandlerFunc {
+	t.Helper()
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/test-plugin/1.0.0" {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"dist":{"tarball":"` + tarballURL + `"}}`))
+			return
+		}
+		w.Header().Set("Content-Type", "application/gzip")
+		_, _ = w.Write(tarball)
+	}
+}
+
+func TestNPMFetcher_RejectsPlaintextRegistry(t *testing.T) {
+	// NPM_REGISTRY and the registry= line of a mounted .npmrc are container-side
+	// configuration that never passes through the operator's URL validation.
+	server := httptest.NewServer(npmRegistryHandler(t, nil, ""))
+	defer server.Close()
+
+	f := NewNPMFetcher(WithNPMRegistry(server.URL))
+
+	err := f.FetchWithIntegrity(context.Background(), "test-plugin@1.0.0", t.TempDir(), "")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "refusing to use non-HTTPS registry URL")
+}
+
+func TestNPMFetcher_AllowsPlaintextRegistryWhenInsecure(t *testing.T) {
+	// NPM tarballs wrap their contents in a package/ directory, which the fetcher strips.
+	tarball := createTestTarGz(t, map[string]string{"package/index.js": "module.exports = {};"})
+
+	var server *httptest.Server
+	server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		npmRegistryHandler(t, tarball, server.URL+"/test-plugin-1.0.0.tgz")(w, r)
+	}))
+	defer server.Close()
+
+	f := NewNPMFetcher(
+		WithNPMRegistry(server.URL),
+		WithNPMSecurity(Security{Insecure: true}),
+		WithSkipIntegrityCheck(),
+	)
+
+	destDir := t.TempDir()
+	err := f.FetchWithIntegrity(context.Background(), "test-plugin@1.0.0", destDir, "")
+	require.NoError(t, err)
+	assert.FileExists(t, filepath.Join(destDir, "index.js"))
+}
+
+// TestNPMFetcher_RejectsPlaintextTarballURL covers the registry choosing a plaintext
+// download URL: the request carries the Authorization bearer token, so following it
+// would disclose the credential as well as the payload.
+func TestNPMFetcher_RejectsPlaintextTarballURL(t *testing.T) {
+	plaintext := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/gzip")
+	}))
+	defer plaintext.Close()
+
+	registry := httptest.NewTLSServer(npmRegistryHandler(t, nil, plaintext.URL+"/test-plugin-1.0.0.tgz"))
+	defer registry.Close()
+
+	f := NewNPMFetcher(WithNPMRegistry(registry.URL), WithNPMAuthToken("s3cret"))
+	f.client.Transport = registry.Client().Transport
+
+	err := f.FetchWithIntegrity(context.Background(), "test-plugin@1.0.0", t.TempDir(), "")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "refusing to use non-HTTPS tarball URL")
+	assert.NotContains(t, err.Error(), "s3cret")
+}
+
+func TestNPMFetcher_OwnsItsClient(t *testing.T) {
+	// The NPM fetcher must not share http.DefaultClient: attaching a redirect policy
+	// to that global would reach every other user of it in the process.
+	f := NewNPMFetcher()
+	assert.NotSame(t, http.DefaultClient, f.client)
+	assert.NotNil(t, f.client.CheckRedirect)
+}

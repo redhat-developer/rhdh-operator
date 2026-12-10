@@ -994,8 +994,15 @@ spec:
 | Variable | Description |
 |----------|-------------|
 | `DOCKER_CONFIG` | Path to directory containing docker config.json (or auth.json) |
-| `CA_FILE` | Path to CA certificate file for TLS verification |
-| `INSECURE` | Set to `true` to skip TLS verification (not recommended for production) |
+| `CA_FILE` | Path to CA certificate file for TLS verification. Applies to OCI, HTTPS and NPM downloads |
+| `SKIP_TLS_VERIFY` | Set to `true` to skip TLS certificate verification; the connection stays encrypted (not recommended for production) |
+| `INSECURE` | Set to `true` to allow plaintext HTTP: plain-HTTP OCI registries, plaintext NPM registry and tarball URLs, and redirects that leave HTTPS for HTTP. Exposes credentials and payloads in plain text (development only). Does not skip certificate verification — combine with `SKIP_TLS_VERIFY` if needed |
+
+By default a redirect is followed only if its target is HTTPS, so a download that starts
+over HTTPS cannot be diverted onto a plaintext connection. This is separate from
+`ALLOW_INSECURE_PACKAGE_URLS`, which validates the package URL *as written in the CR*:
+a redirect target is chosen by the remote server at fetch time and so is checked by the
+init container instead.
 
 #### Route
 
