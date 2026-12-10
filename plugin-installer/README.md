@@ -94,13 +94,13 @@ All configuration is via environment variables.
 | `INPUT_FILE` | `/input/packages.txt` | File containing plugin URLs (one per line) |
 | `OUTPUT_DIR` | `/dynamic-plugins-root` | Directory to install plugins |
 | `PARALLEL` | `4` | Number of parallel downloads |
-| `NPM_REGISTRY` | `https://registry.npmjs.org` | NPM registry URL |
-| `NPM_AUTH_TOKEN` | | NPM authentication token |
+| `NPM_REGISTRY` | `https://registry.npmjs.org` | NPM registry URL. An `http://` value is honoured — it is a declared choice — but see `NPM_AUTH_TOKEN`. A tarball URL returned by an **HTTPS** registry must also be HTTPS, since that one is chosen by the registry rather than by you |
+| `NPM_AUTH_TOKEN` | | NPM authentication token. Never sent over a plaintext connection: with an `http://` registry the request is made without it, which usually surfaces as a `401` rather than a leaked credential |
 | `NPM_CONFIG_USERCONFIG` | `~/.npmrc` | Path to .npmrc file |
 | `SKIP_INTEGRITY_CHECK` | `false` | Skip integrity verification |
 | `DOCKER_CONFIG` | | Path to docker config.json for OCI registry auth |
 | `CA_FILE` | | Path to CA certificate file for TLS. For OCI it **replaces** the trust roots, pinning to that CA; for HTTPS and NPM downloads it is **added** to the system roots, so public sources in the same plugin list keep verifying |
-| `INSECURE` | `false` | Allow plaintext HTTP: plain-HTTP OCI registries, plaintext NPM registry and tarball URLs, and redirects that leave HTTPS for HTTP. WARNING: exposes credentials and payloads in plain text. Does **not** skip certificate verification — combine with `SKIP_TLS_VERIFY` if needed |
+| `INSECURE` | `false` | Enable plain HTTP protocol for **OCI registries only** — an OCI reference carries no scheme, so the choice cannot be expressed in the URL. WARNING: exposes registry credentials in plain text. Does **not** skip certificate verification — combine with `SKIP_TLS_VERIFY` if needed. Archive and NPM downloads need no equivalent: their URLs state the scheme directly |
 | `SKIP_TLS_VERIFY` | `false` | Skip TLS certificate verification for **OCI registries only** (connection remains encrypted). It does not affect HTTPS archive or NPM downloads, which have no verification override — use `CA_FILE` to trust a private host |
 | `PLUGIN_MODE` | `true` | Enable plugin mode: validate annotation and extract plugin subdirectory |
 | `CATALOG_INDEX_IMAGE` | | OCI image containing catalog-entities for Extensions UI |

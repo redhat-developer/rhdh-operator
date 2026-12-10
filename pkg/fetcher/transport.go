@@ -11,6 +11,12 @@ import (
 // 10-redirect limit only when CheckRedirect is nil, so the limit is enforced here.
 const maxRedirects = 10
 
+// URL schemes. url.Parse lowercases the scheme, so plain comparisons are sufficient.
+const (
+	schemeHTTP  = "http"
+	schemeHTTPS = "https"
+)
+
 // Security holds the transport security settings shared by the OCI, HTTP and NPM
 // fetchers, so that a single set of flags means the same thing on every protocol.
 //
@@ -23,14 +29,16 @@ const maxRedirects = 10
 // The zero value is the secure default: system CA pool, certificate verification on,
 // plaintext HTTP refused.
 type Security struct {
-	// Insecure allows plaintext HTTP: plain-HTTP OCI registries, and redirects
-	// that leave HTTPS for HTTP.
+	// Insecure switches OCI registry access to the plain HTTP protocol, for a local
+	// development registry that serves no TLS at all.
 	//
-	// Development and testing only. It permits a download that began over HTTPS to
-	// finish over an unauthenticated channel where an on-path attacker can substitute
-	// the payload. Note that ALLOW_INSECURE_PACKAGE_URLS does not constrain this: a
-	// legitimate https:// package URL passes operator validation and only becomes
-	// plaintext at redirect time.
+	// It applies to OCI only, and there is deliberately no equivalent for the archive
+	// and NPM download paths: those always require HTTPS once a fetch is under way.
+	// NPM requests carry an Authorization bearer token, so an exception taken out to
+	// reach a plain-HTTP registry must not be able to put that token on the wire in
+	// cleartext. A plaintext package URL is a separate decision made by the operator
+	// through ALLOW_INSECURE_PACKAGE_URLS, which admits the URL as declared without
+	// also admitting wherever that server may redirect to.
 	//
 	// Insecure does not imply SkipTLSVerify; set both if an HTTPS endpoint with an
 	// untrusted certificate is also involved.
@@ -113,21 +121,42 @@ func (s Security) transport() http.RoundTripper {
 	return t
 }
 
-// checkRedirect refuses redirects that would downgrade the transfer to plaintext HTTP,
-// and caps the length of a redirect chain.
+// checkRedirect refuses a redirect that would downgrade the transfer to plaintext, and
+// caps the length of a redirect chain. There is no opt-out: Security.Insecure governs
+// the OCI protocol only.
 //
-// Registries and CDNs routinely redirect to a signed blob URL, so HTTPS-to-HTTPS
-// redirects are followed. A caller that needs assurance about *which* host ultimately
-// served the bytes should supply an integrity hash rather than rely on this check.
+// The rule is never-downgrade rather than always-HTTPS. A URL the user wrote states an
+// intent: https:// asks for an authenticated, tamper-proof fetch, and finishing it over
+// plaintext would break that intent silently. An http:// URL - which the operator must
+// have admitted through ALLOW_INSECURE_PACKAGE_URLS for it to reach this far - states
+// the opposite, and a further plaintext hop takes nothing away that the user had.
+// Nothing needs to be propagated from the operator for this: the scheme the chain
+// starts with is itself the record of what was admitted.
+//
+// Comparing against the preceding hop is enough to enforce it, because returning to
+// plaintext after being secured requires exactly one HTTPS-to-HTTP step:
+//
+//	https -> http          refused
+//	http  -> https -> http refused at the second hop
+//	http  -> http          allowed
+//
+// Cross-host HTTPS-to-HTTPS redirects are followed, since registries and CDNs routinely
+// redirect to a signed blob URL. A caller that needs assurance about *which* host
+// ultimately served the bytes should supply an integrity hash rather than rely on this.
 //
 // This applies to the HTTP and NPM fetchers only. The OCI path hands a RoundTripper to
 // go-containerregistry, which builds its own http.Client internally and so exposes no
 // CheckRedirect hook; registry redirects are handled inside that library.
 func (s Security) checkRedirect(req *http.Request, via []*http.Request) error {
-	// url.Parse lowercases the scheme, so a plain comparison is sufficient.
-	if !s.Insecure && req.URL.Scheme != "https" {
-		return fmt.Errorf("refusing to follow redirect to non-HTTPS URL %q (redirected from %q)",
-			req.URL.Redacted(), via[len(via)-1].URL.Redacted())
+	previous := via[len(via)-1].URL
+
+	if req.URL.Scheme != schemeHTTP && req.URL.Scheme != schemeHTTPS {
+		return fmt.Errorf("refusing to follow redirect to unsupported scheme %q (redirected from %q)",
+			req.URL.Scheme, previous.Redacted())
+	}
+	if previous.Scheme == schemeHTTPS && req.URL.Scheme != schemeHTTPS {
+		return fmt.Errorf("refusing to follow redirect from HTTPS to plaintext %q (redirected from %q)",
+			req.URL.Redacted(), previous.Redacted())
 	}
 	if len(via) >= maxRedirects {
 		return fmt.Errorf("stopped after %d redirects", maxRedirects)

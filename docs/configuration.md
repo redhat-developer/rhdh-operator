@@ -996,20 +996,38 @@ spec:
 | `DOCKER_CONFIG` | Path to directory containing docker config.json (or auth.json) |
 | `CA_FILE` | Path to CA certificate file for TLS verification. For OCI it replaces the trust roots, pinning to that CA; for HTTPS and NPM downloads it is added to the system roots |
 | `SKIP_TLS_VERIFY` | Set to `true` to skip TLS certificate verification for OCI registries only; the connection stays encrypted (not recommended for production) |
-| `INSECURE` | Set to `true` to allow plaintext HTTP: plain-HTTP OCI registries, plaintext NPM registry and tarball URLs, and redirects that leave HTTPS for HTTP. Exposes credentials and payloads in plain text (development only). Does not skip certificate verification — for an OCI registry with an untrusted certificate, combine it with `SKIP_TLS_VERIFY` |
+| `INSECURE` | Set to `true` to enable the plain HTTP protocol for OCI registries only. Exposes registry credentials in plain text (development only). Does not skip certificate verification — for an OCI registry with an untrusted certificate, combine it with `SKIP_TLS_VERIFY` |
 
 A plugin list often mixes sources: a private OCI registry alongside public HTTPS
-archives and npmjs.org. The TLS settings are scoped accordingly, so that an override
-needed to reach the private registry does not weaken the public downloads in the same
-list. `SKIP_TLS_VERIFY` applies to OCI only, and `CA_FILE` is added to the system roots
-for HTTPS and NPM rather than replacing them. HTTPS and NPM have no way to disable
-certificate verification; trust a private host by supplying its CA through `CA_FILE`.
+archives and npmjs.org. The transport settings are scoped accordingly, so that an
+override needed to reach the private registry does not weaken the public downloads in
+the same list. `INSECURE` and `SKIP_TLS_VERIFY` apply to OCI only, and `CA_FILE` is
+added to the system roots for HTTPS and NPM rather than replacing them.
 
-By default a redirect is followed only if its target is HTTPS, so a download that starts
-over HTTPS cannot be diverted onto a plaintext connection. This is separate from
-`ALLOW_INSECURE_PACKAGE_URLS`, which validates the package URL *as written in the CR*:
-a redirect target is chosen by the remote server at fetch time and so is checked by the
-init container instead.
+Archive and NPM downloads have no certificate-verification override; trust a private
+HTTPS or NPM host by supplying its CA through `CA_FILE`. For plaintext, they follow one
+rule instead of a flag: **a transfer never gets weaker than the user asked for.**
+
+An endpoint you declare is your choice and is honoured as written — a package URL in
+the CR (admitted by the operator through `ALLOW_INSECURE_PACKAGE_URLS`), or an
+`http://` value for `NPM_REGISTRY`. `INSECURE` is not involved in either; it applies to
+OCI, whose references carry no scheme and so cannot express the choice inline.
+
+An endpoint *chosen for you* may not downgrade the transfer. That covers a redirect
+target and the tarball URL an NPM registry returns in its metadata:
+
+- `https://` → `http://` is refused; a download that started out authenticated cannot
+  silently finish in the clear.
+- `http://` → `http://` is followed; nothing was protected to begin with, so the hop
+  takes nothing away.
+- `http://` → `https://` → `http://` is refused at the last hop. Once a transfer has
+  been secured it may not return to plaintext.
+- An HTTPS NPM registry returning an `http://` tarball URL is refused, for the same
+  reason as a redirect — it is just expressed in JSON rather than a `Location` header.
+
+Registry credentials are never sent over a plaintext connection. If `NPM_AUTH_TOKEN` is
+set and the registry URL is `http://`, the request is made without the token, which
+typically surfaces as a `401` from the registry rather than a disclosed credential.
 
 #### Route
 

@@ -61,16 +61,22 @@ type Package struct {
 //     and NPM *append* to the system pool, because replacing it would make every
 //     public download in a mixed-source install fail verification.
 //
-//   - INSECURE is shared, because it only takes effect where a plaintext URL or
-//     redirect is actually encountered rather than weakening every connection.
-func buildSecurity(insecure, skipTLSVerifyOCI bool, caCert []byte) (oci, download fetcher.Security) {
+//   - INSECURE applies to OCI only. NPM requests carry an Authorization bearer token,
+//     so an exception taken out to reach a plain-HTTP registry must not be able to put
+//     that token on the wire in cleartext. Archive and NPM downloads therefore require
+//     HTTPS once a fetch is under way, with no opt-out.
+//
+// None of this blocks plaintext development: a direct http:// package URL is admitted
+// by the operator through ALLOW_INSECURE_PACKAGE_URLS and fetched as declared. What the
+// init container will not do is follow a redirect back to plaintext, or talk to a
+// plaintext NPM registry - separate decisions from admitting the URL itself.
+func buildSecurity(insecureOCI, skipTLSVerifyOCI bool, caCert []byte) (oci, download fetcher.Security) {
 	oci = fetcher.Security{
-		Insecure:      insecure,
+		Insecure:      insecureOCI,
 		SkipTLSVerify: skipTLSVerifyOCI,
 		CACert:        caCert,
 	}
 	download = fetcher.Security{
-		Insecure:     insecure,
 		CACert:       caCert,
 		AppendCACert: true,
 	}

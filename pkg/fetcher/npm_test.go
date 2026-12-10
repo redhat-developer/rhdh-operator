@@ -311,6 +311,30 @@ func TestNPMFetcher_GetVersionMetadata(t *testing.T) {
 
 func TestNPMFetcher_AuthHeader(t *testing.T) {
 	var receivedAuth string
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		receivedAuth = r.Header.Get("Authorization")
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"dist-tags": {"latest": "1.0.0"}}`))
+	}))
+	defer server.Close()
+
+	f := NewNPMFetcher(
+		WithNPMRegistry(server.URL),
+		WithNPMAuthToken("my-secret-token"),
+	)
+	f.client.Transport = server.Client().Transport
+
+	_, err := f.resolveLatestVersion(context.Background(), "test-pkg")
+	require.NoError(t, err)
+	assert.Equal(t, "Bearer my-secret-token", receivedAuth)
+}
+
+// TestNPMFetcher_NoAuthHeaderOverPlaintext pins that a plaintext registry is usable but
+// never receives the credential. Pointing NPM_REGISTRY at http:// is an explicit
+// choice; putting the token on the wire is not an obvious consequence of it, so the
+// header is dropped and the registry answers 401 instead.
+func TestNPMFetcher_NoAuthHeaderOverPlaintext(t *testing.T) {
+	var receivedAuth string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		receivedAuth = r.Header.Get("Authorization")
 		w.Header().Set("Content-Type", "application/json")
@@ -322,9 +346,10 @@ func TestNPMFetcher_AuthHeader(t *testing.T) {
 		WithNPMRegistry(server.URL),
 		WithNPMAuthToken("my-secret-token"),
 	)
+
 	_, err := f.resolveLatestVersion(context.Background(), "test-pkg")
 	require.NoError(t, err)
-	assert.Equal(t, "Bearer my-secret-token", receivedAuth)
+	assert.Empty(t, receivedAuth, "the bearer token must not travel over a plaintext connection")
 }
 
 func TestNPMFetcher_404Error(t *testing.T) {
@@ -358,20 +383,11 @@ func npmRegistryHandler(t *testing.T, tarball []byte, tarballURL string) http.Ha
 	}
 }
 
-func TestNPMFetcher_RejectsPlaintextRegistry(t *testing.T) {
-	// NPM_REGISTRY and the registry= line of a mounted .npmrc are container-side
-	// configuration that never passes through the operator's URL validation.
-	server := httptest.NewServer(npmRegistryHandler(t, nil, ""))
-	defer server.Close()
-
-	f := NewNPMFetcher(WithNPMRegistry(server.URL))
-
-	err := f.FetchWithIntegrity(context.Background(), "test-plugin@1.0.0", t.TempDir(), "")
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "refusing to use non-HTTPS registry URL")
-}
-
-func TestNPMFetcher_AllowsPlaintextRegistryWhenInsecure(t *testing.T) {
+// TestNPMFetcher_AllowsPlaintextRegistry covers a declared endpoint: NPM_REGISTRY (or
+// the registry= line of a mounted .npmrc) is the user's own choice, so a plaintext one
+// is honoured rather than second-guessed. A plaintext tarball from a plaintext registry
+// is consistent with that choice and is downloaded too.
+func TestNPMFetcher_AllowsPlaintextRegistry(t *testing.T) {
 	// NPM tarballs wrap their contents in a package/ directory, which the fetcher strips.
 	tarball := createTestTarGz(t, map[string]string{"package/index.js": "module.exports = {};"})
 
@@ -381,11 +397,7 @@ func TestNPMFetcher_AllowsPlaintextRegistryWhenInsecure(t *testing.T) {
 	}))
 	defer server.Close()
 
-	f := NewNPMFetcher(
-		WithNPMRegistry(server.URL),
-		WithNPMSecurity(Security{Insecure: true}),
-		WithSkipIntegrityCheck(),
-	)
+	f := NewNPMFetcher(WithNPMRegistry(server.URL), WithSkipIntegrityCheck())
 
 	destDir := t.TempDir()
 	err := f.FetchWithIntegrity(context.Background(), "test-plugin@1.0.0", destDir, "")
@@ -393,10 +405,11 @@ func TestNPMFetcher_AllowsPlaintextRegistryWhenInsecure(t *testing.T) {
 	assert.FileExists(t, filepath.Join(destDir, "index.js"))
 }
 
-// TestNPMFetcher_RejectsPlaintextTarballURL covers the registry choosing a plaintext
-// download URL: the request carries the Authorization bearer token, so following it
-// would disclose the credential as well as the payload.
-func TestNPMFetcher_RejectsPlaintextTarballURL(t *testing.T) {
+// TestNPMFetcher_RejectsDowngradedTarballURL covers a derived endpoint: the registry,
+// not the user, chooses the tarball URL. An HTTPS registry returning an http:// one is
+// the same silent downgrade as a 302 to plaintext, delivered in JSON rather than a
+// Location header, so the redirect policy cannot see it.
+func TestNPMFetcher_RejectsDowngradedTarballURL(t *testing.T) {
 	plaintext := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/gzip")
 	}))
@@ -410,7 +423,7 @@ func TestNPMFetcher_RejectsPlaintextTarballURL(t *testing.T) {
 
 	err := f.FetchWithIntegrity(context.Background(), "test-plugin@1.0.0", t.TempDir(), "")
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "refusing to use non-HTTPS tarball URL")
+	assert.Contains(t, err.Error(), "refusing to download over plaintext")
 	assert.NotContains(t, err.Error(), "s3cret")
 }
 

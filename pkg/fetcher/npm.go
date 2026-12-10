@@ -36,7 +36,8 @@ type NPMOption func(*NPMFetcher)
 // elsewhere: requests carry an Authorization bearer token, and net/http decides whether
 // to forward that header across a redirect by comparing hosts only - the scheme is not
 // part of the test - so a same-host HTTPS-to-HTTP redirect would otherwise put the
-// token on the wire in cleartext.
+// token on the wire in cleartext. See authorize for the second guard on the same risk,
+// covering the plaintext registry the redirect policy deliberately permits.
 func NewNPMFetcher(opts ...NPMOption) *NPMFetcher {
 	f := &NPMFetcher{
 		registryURL: "https://registry.npmjs.org",
@@ -134,36 +135,51 @@ func (f *NPMFetcher) Fetch(ctx context.Context, pkg string, destDir string) erro
 	return f.FetchWithIntegrity(ctx, pkg, destDir, "")
 }
 
-// requireHTTPS rejects a plaintext URL unless Security.Insecure is set.
+// isHTTPS reports whether rawURL uses the https scheme. An unparseable URL is treated
+// as not secure; the request itself will fail later with a clearer error.
+func isHTTPS(rawURL string) bool {
+	u, err := url.Parse(rawURL)
+	return err == nil && u.Scheme == schemeHTTPS
+}
+
+// checkTarballURL refuses a tarball URL weaker than the registry it came from.
 //
-// Unlike plugin package URLs, neither of the URLs checked here passes through the
-// operator's ALLOW_INSECURE_PACKAGE_URLS validation: the registry URL is container-side
-// configuration (NPM_REGISTRY, or the registry= line of a mounted .npmrc), and the
-// tarball URL is supplied by the registry at fetch time. Both carry the Authorization
-// bearer token, so plaintext would disclose the token as well as the payload.
-func (f *NPMFetcher) requireHTTPS(what, rawURL string) error {
-	if f.sec.Insecure {
+// The registry URL is a declared endpoint - the user chose it through NPM_REGISTRY or
+// the registry= line of a mounted .npmrc - so a plaintext one is their decision to make
+// and is not second-guessed here. The tarball URL is different: the registry picks it
+// and returns it in the metadata document. An HTTPS registry handing back an http://
+// tarball is the same silent downgrade as a 302 to plaintext, just delivered in JSON
+// rather than a Location header, and the redirect policy cannot see it.
+func (f *NPMFetcher) checkTarballURL(tarballURL string) error {
+	if isHTTPS(tarballURL) || !isHTTPS(f.registryURL) {
 		return nil
 	}
-	u, err := url.Parse(rawURL)
+	u, err := url.Parse(tarballURL)
 	if err != nil {
-		return fmt.Errorf("invalid %s URL %q: %w", what, rawURL, err)
+		return fmt.Errorf("invalid tarball URL %q: %w", tarballURL, err)
 	}
-	// url.Parse lowercases the scheme, so a plain comparison is sufficient.
-	if u.Scheme != "https" {
-		return fmt.Errorf("refusing to use non-HTTPS %s URL %q: it would expose the registry "+
-			"credentials and the package payload in cleartext. For development only, set INSECURE=true "+
-			"on the install-dynamic-plugins container", what, u.Redacted())
+	return fmt.Errorf("refusing to download over plaintext from %q: the HTTPS registry %q "+
+		"redirected the download to a non-HTTPS URL", u.Redacted(), f.registryURL)
+}
+
+// authorize adds the registry credential, but never over a plaintext connection.
+//
+// Choosing a plaintext registry is an explicit decision; disclosing the token on the
+// wire is not an obvious consequence of it. Dropping the header costs nothing for an
+// unauthenticated local registry and turns the authenticated case into a clean 401
+// rather than a leaked credential.
+func (f *NPMFetcher) authorize(req *http.Request, rawURL string) {
+	if f.authToken == "" {
+		return
 	}
-	return nil
+	if !isHTTPS(rawURL) {
+		return
+	}
+	req.Header.Set("Authorization", "Bearer "+f.authToken)
 }
 
 // FetchWithIntegrity downloads NPM package with optional integrity verification
 func (f *NPMFetcher) FetchWithIntegrity(ctx context.Context, pkg string, destDir string, userIntegrity string) error {
-	if err := f.requireHTTPS("registry", f.registryURL); err != nil {
-		return err
-	}
-
 	// Parse package name and version
 	name, version := parseNPMPackage(pkg)
 
@@ -182,8 +198,7 @@ func (f *NPMFetcher) FetchWithIntegrity(ctx context.Context, pkg string, destDir
 		return err
 	}
 
-	// The registry chooses this URL, so it gets the same check as a redirect target.
-	if err := f.requireHTTPS("tarball", tarballURL); err != nil {
+	if err := f.checkTarballURL(tarballURL); err != nil {
 		return err
 	}
 
@@ -198,9 +213,7 @@ func (f *NPMFetcher) FetchWithIntegrity(ctx context.Context, pkg string, destDir
 	if err != nil {
 		return fmt.Errorf("failed to create request: %w", err)
 	}
-	if f.authToken != "" {
-		req.Header.Set("Authorization", "Bearer "+f.authToken)
-	}
+	f.authorize(req, tarballURL)
 
 	resp, err := f.client.Do(req)
 	if err != nil {
@@ -241,9 +254,7 @@ func (f *NPMFetcher) resolveLatestVersion(ctx context.Context, name string) (str
 		return "", err
 	}
 	req.Header.Set("Accept", "application/json")
-	if f.authToken != "" {
-		req.Header.Set("Authorization", "Bearer "+f.authToken)
-	}
+	f.authorize(req, metaURL)
 
 	resp, err := f.client.Do(req)
 	if err != nil {
@@ -281,9 +292,7 @@ func (f *NPMFetcher) getVersionMetadata(ctx context.Context,
 		return "", "", err
 	}
 	req.Header.Set("Accept", "application/json")
-	if f.authToken != "" {
-		req.Header.Set("Authorization", "Bearer "+f.authToken)
-	}
+	f.authorize(req, versionURL)
 
 	resp, err := f.client.Do(req)
 	if err != nil {

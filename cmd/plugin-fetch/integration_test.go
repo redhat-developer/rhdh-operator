@@ -226,11 +226,12 @@ func TestBuildSecurity_ScopesTLSOverrides(t *testing.T) {
 			"a private CA must not displace the public roots HTTPS and NPM downloads need")
 	})
 
-	t.Run("insecure is shared", func(t *testing.T) {
+	t.Run("insecure stays on OCI", func(t *testing.T) {
 		ociSec, downloadSec := buildSecurity(true, false, nil)
 
 		assert.True(t, ociSec.Insecure)
-		assert.True(t, downloadSec.Insecure)
+		assert.False(t, downloadSec.Insecure,
+			"INSECURE must not reach the download path, whose NPM requests carry a bearer token")
 	})
 
 	t.Run("defaults leave every override off", func(t *testing.T) {

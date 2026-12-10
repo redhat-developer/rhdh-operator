@@ -295,7 +295,11 @@ func trustTLS(t *testing.T, f *HTTPFetcher, servers ...*httptest.Server) {
 	}}
 }
 
-func TestHTTPFetcher_BlocksRedirectToHTTP(t *testing.T) {
+// TestHTTPFetcher_BlocksDowngradeFromHTTPS covers the case the policy exists for: the
+// user asked for an authenticated fetch by writing https://, so finishing over
+// plaintext would break that intent silently. Security.Insecure is set to show it is an
+// OCI protocol switch and carries no authority over the redirect policy.
+func TestHTTPFetcher_BlocksDowngradeFromHTTPS(t *testing.T) {
 	tarball := createTestTarGz(t, map[string]string{"test.txt": "content"})
 
 	// Plaintext server that would serve the tarball
@@ -313,13 +317,13 @@ func TestHTTPFetcher_BlocksRedirectToHTTP(t *testing.T) {
 	}))
 	defer redirectServer.Close()
 
-	f := NewHTTPFetcher()
+	f := NewHTTPFetcher(WithHTTPSecurity(Security{Insecure: true}))
 	trustTLS(t, f, redirectServer)
 	destDir := t.TempDir()
 
 	err := f.Fetch(context.Background(), redirectServer.URL+"/plugin.tar.gz", destDir)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "refusing to follow redirect to non-HTTPS URL")
+	assert.Contains(t, err.Error(), "refusing to follow redirect from HTTPS to plaintext")
 	assert.NoFileExists(t, filepath.Join(destDir, "test.txt"))
 }
 
@@ -351,8 +355,13 @@ func TestHTTPFetcher_FollowsRedirectToHTTPS(t *testing.T) {
 	assert.Equal(t, "redirected", string(data))
 }
 
-func TestHTTPFetcher_AllowsRedirectToHTTPWhenInsecure(t *testing.T) {
-	tarball := createTestTarGz(t, map[string]string{"test.txt": "downgraded"})
+// TestHTTPFetcher_AllowsHTTPToHTTPRedirect covers a chain that was never secured. The
+// operator must have admitted the http:// package URL through
+// ALLOW_INSECURE_PACKAGE_URLS for it to reach the fetcher at all, so a further
+// plaintext hop takes away nothing the user had. No flag is involved: the scheme the
+// chain starts with is itself the record of what was admitted.
+func TestHTTPFetcher_AllowsHTTPToHTTPRedirect(t *testing.T) {
+	tarball := createTestTarGz(t, map[string]string{"test.txt": "plaintext all the way"})
 
 	finalServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/gzip")
@@ -366,12 +375,51 @@ func TestHTTPFetcher_AllowsRedirectToHTTPWhenInsecure(t *testing.T) {
 	}))
 	defer redirectServer.Close()
 
-	f := NewHTTPFetcher(WithHTTPSecurity(Security{Insecure: true}))
+	f := NewHTTPFetcher()
 	destDir := t.TempDir()
 
 	err := f.Fetch(context.Background(), redirectServer.URL+"/plugin.tar.gz", destDir)
 	require.NoError(t, err)
-	assert.FileExists(t, filepath.Join(destDir, "test.txt"))
+
+	data, err := os.ReadFile(filepath.Join(destDir, "test.txt"))
+	require.NoError(t, err)
+	assert.Equal(t, "plaintext all the way", string(data))
+}
+
+// TestHTTPFetcher_BlocksDowngradeAfterUpgrade covers http -> https -> http. Once a hop
+// has been secured the chain may not return to plaintext, so starting in the clear is
+// not a licence for the rest of the chain.
+func TestHTTPFetcher_BlocksDowngradeAfterUpgrade(t *testing.T) {
+	tarball := createTestTarGz(t, map[string]string{"test.txt": "content"})
+
+	plaintextFinal := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/gzip")
+		_, _ = w.Write(tarball)
+	}))
+	defer plaintextFinal.Close()
+
+	// Second hop: HTTPS, then hands the download back to plaintext.
+	secureHop := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// NOSONAR - test-controlled redirect destination, not user input.
+		http.Redirect(w, r, plaintextFinal.URL+"/plugin.tar.gz", http.StatusFound)
+	}))
+	defer secureHop.Close()
+
+	// First hop: plaintext, upgrading to the HTTPS server.
+	entry := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// NOSONAR - test-controlled redirect destination, not user input.
+		http.Redirect(w, r, secureHop.URL+"/plugin.tar.gz", http.StatusFound)
+	}))
+	defer entry.Close()
+
+	f := NewHTTPFetcher()
+	trustTLS(t, f, secureHop)
+	destDir := t.TempDir()
+
+	err := f.Fetch(context.Background(), entry.URL+"/plugin.tar.gz", destDir)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "refusing to follow redirect from HTTPS to plaintext")
+	assert.NoFileExists(t, filepath.Join(destDir, "test.txt"))
 }
 
 // TestHTTPFetcher_CapsRedirectChain covers the limit net/http applies only when
