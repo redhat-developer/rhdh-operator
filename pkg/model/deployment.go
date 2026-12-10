@@ -187,6 +187,28 @@ func (b *BackstageDeployment) setMetaInfo(backstage api.Backstage, scheme *runti
 	b.deployable.SpecSelector().MatchLabels[BackstageAppLabel] = utils.BackstageAppLabelValue(backstage.Name)
 	setMetaInfo(b.deployable.GetObject(), backstage, scheme)
 
+	// OpenShift topology: draw a visual edge from Backstage to the local PostgreSQL StatefulSet.
+	// Use the structured object reference so the OCP console matches by kind+apiVersion+name
+	// (unambiguous even when two workloads share the same instance label).
+	// Default-if-absent: preserve a value already configured via rawRuntimeConfig overlay.
+	// When local DB is disabled, the annotation is simply not included in the desired state;
+	// Server-Side Apply (Force) releases ownership and removes it. A stale annotation that
+	// persists (e.g., from a different field manager) is harmless: the console's
+	// getTopologyEdgeItems silently ignores unresolved targets.
+	if b.model != nil && b.model.localDbEnabled {
+		obj := b.deployable.GetObject()
+		annotations := obj.GetAnnotations()
+		if annotations == nil {
+			annotations = map[string]string{}
+		}
+		if _, ok := annotations[utils.OpenShiftConnectsToAnno]; !ok {
+			annotations[utils.OpenShiftConnectsToAnno] = fmt.Sprintf(
+				`[{"apiVersion":"apps/v1","kind":"StatefulSet","name":"%s"}]`,
+				DbStatefulSetName(backstage.Name),
+			)
+			obj.SetAnnotations(annotations)
+		}
+	}
 }
 
 func (b *BackstageDeployment) container() *corev1.Container {

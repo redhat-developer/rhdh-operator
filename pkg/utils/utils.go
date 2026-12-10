@@ -34,6 +34,11 @@ const (
 	BackstageAppName       = "backstage"
 	BackstageDBAppName     = "backstage-psql"
 	BackstageInstanceLabel = "app.kubernetes.io/instance"
+
+	// OpenShift topology view labels and annotations.
+	// See https://github.com/redhat-developer/app-labels/blob/master/labels-annotation-for-openshift.adoc
+	OpenShiftRuntimeLabel   = "app.openshift.io/runtime"
+	OpenShiftConnectsToAnno = "app.openshift.io/connects-to"
 )
 
 func SetKubeLabels(labels map[string]string, backstageName string) map[string]string {
