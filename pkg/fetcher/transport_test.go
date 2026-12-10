@@ -3,6 +3,7 @@ package fetcher
 import (
 	"crypto/x509"
 	"net/http"
+	"net/url"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -94,4 +95,49 @@ func TestSkipTLSVerifyIsNotImpliedByOtherSettings(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestSafeURL pins what a redacted URL keeps and what it drops: enough to identify the
+// artifact that failed, nothing that authenticates a request.
+func TestSafeURL(t *testing.T) {
+	tests := []struct {
+		name     string
+		rawURL   string
+		expected string
+	}{
+		{
+			name:     "drops userinfo, query and fragment",
+			rawURL:   "https://user:pass@cdn.example.com/blob/plugin-1.0.0.tgz?X-Amz-Signature=abc#frag",
+			expected: "https://cdn.example.com/blob/plugin-1.0.0.tgz",
+		},
+		{
+			name:     "keeps the path, which names the artifact",
+			rawURL:   "http://localhost:4873/@scope/pkg/-/pkg-1.0.0.tgz",
+			expected: "http://localhost:4873/@scope/pkg/-/pkg-1.0.0.tgz",
+		},
+		{
+			name:     "drops a username even without a password",
+			rawURL:   "https://token@registry.example.com/plugin.tgz",
+			expected: "https://registry.example.com/plugin.tgz",
+		},
+		{
+			name:     "host only",
+			rawURL:   "https://registry.example.com",
+			expected: "https://registry.example.com",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			u, err := url.Parse(tt.rawURL)
+			require.NoError(t, err)
+			assert.Equal(t, tt.expected, safeURL(u))
+		})
+	}
+}
+
+func TestSafeURLString_Unparseable(t *testing.T) {
+	// An unparseable value is never echoed back: it may still hold a credential.
+	assert.Equal(t, "<unparseable URL>", safeURLString("://%%not a url"))
+	assert.Equal(t, "<unknown>", safeURL(nil))
 }

@@ -154,12 +154,10 @@ func (f *NPMFetcher) checkTarballURL(tarballURL string) error {
 	if isHTTPS(tarballURL) || !isHTTPS(f.registryURL) {
 		return nil
 	}
-	u, err := url.Parse(tarballURL)
-	if err != nil {
-		return fmt.Errorf("invalid tarball URL %q: %w", tarballURL, err)
-	}
-	return fmt.Errorf("refusing to download over plaintext from %q: the HTTPS registry %q "+
-		"redirected the download to a non-HTTPS URL", u.Redacted(), f.registryURL)
+	// Only scheme://host is reported: an npm tarball URL may be a presigned CDN link
+	// whose signature lives in the query string.
+	return fmt.Errorf("refusing to download over plaintext from %s: the HTTPS registry %s "+
+		"pointed the download at a non-HTTPS URL", safeURLString(tarballURL), safeURLString(f.registryURL))
 }
 
 // authorize adds the registry credential, but never over a plaintext connection.
@@ -217,12 +215,16 @@ func (f *NPMFetcher) FetchWithIntegrity(ctx context.Context, pkg string, destDir
 
 	resp, err := f.client.Do(req)
 	if err != nil {
-		return fmt.Errorf("failed to download %s: %w", tarballURL, err)
+		if policyErr := unwrapRedirectPolicy(err); policyErr != nil {
+			return policyErr
+		}
+		return fmt.Errorf("failed to download %s from %s: %w",
+			pkg, safeURLString(tarballURL), redactURLError(err))
 	}
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("HTTP %d for %s", resp.StatusCode, tarballURL)
+		return fmt.Errorf("HTTP %d downloading %s from %s", resp.StatusCode, pkg, safeURLString(tarballURL))
 	}
 
 	// Read body into memory for integrity check
@@ -258,7 +260,10 @@ func (f *NPMFetcher) resolveLatestVersion(ctx context.Context, name string) (str
 
 	resp, err := f.client.Do(req)
 	if err != nil {
-		return "", fmt.Errorf("failed to fetch NPM metadata for %s: %w", name, err)
+		if policyErr := unwrapRedirectPolicy(err); policyErr != nil {
+			return "", policyErr
+		}
+		return "", fmt.Errorf("failed to fetch NPM metadata for %s: %w", name, redactURLError(err))
 	}
 	defer func() { _ = resp.Body.Close() }()
 
@@ -296,7 +301,11 @@ func (f *NPMFetcher) getVersionMetadata(ctx context.Context,
 
 	resp, err := f.client.Do(req)
 	if err != nil {
-		return "", "", fmt.Errorf("failed to fetch NPM version metadata for %s@%s: %w", name, version, err)
+		if policyErr := unwrapRedirectPolicy(err); policyErr != nil {
+			return "", "", policyErr
+		}
+		return "", "", fmt.Errorf("failed to fetch NPM version metadata for %s@%s: %w",
+			name, version, redactURLError(err))
 	}
 	defer func() { _ = resp.Body.Close() }()
 

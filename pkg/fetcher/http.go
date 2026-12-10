@@ -54,12 +54,19 @@ func (f *HTTPFetcher) FetchWithIntegrity(ctx context.Context, url string, destDi
 
 	resp, err := f.client.Do(req)
 	if err != nil {
-		return fmt.Errorf("failed to download %s: %w", url, err)
+		// A redirect-policy failure is returned unwrapped. net/http packages it in a
+		// *url.Error whose URL field is the raw Location, stripped of its password but
+		// not of its query string - which is where a presigned CDN blob carries its
+		// signature. The policy error already names the hosts involved.
+		if policyErr := unwrapRedirectPolicy(err); policyErr != nil {
+			return policyErr
+		}
+		return fmt.Errorf("failed to download from %s: %w", safeURLString(url), redactURLError(err))
 	}
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("HTTP %d for %s", resp.StatusCode, url)
+		return fmt.Errorf("HTTP %d from %s", resp.StatusCode, safeURLString(url))
 	}
 
 	// Create dest directory
@@ -70,7 +77,8 @@ func (f *HTTPFetcher) FetchWithIntegrity(ctx context.Context, url string, destDi
 	// Verify it's a tarball - plugins must be tarballs
 	contentType := resp.Header.Get("Content-Type")
 	if !isTarball(url, contentType) {
-		return fmt.Errorf("HTTP response is not a tarball (Content-Type: %s, URL: %s)", contentType, url)
+		return fmt.Errorf("HTTP response from %s is not a tarball (Content-Type: %s)",
+			safeURLString(url), contentType)
 	}
 
 	// Read body into memory for integrity check

@@ -3,8 +3,10 @@ package fetcher
 import (
 	"crypto/tls"
 	"crypto/x509"
+	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 )
 
 // maxRedirects caps how many redirects are followed. net/http applies its own
@@ -16,6 +18,78 @@ const (
 	schemeHTTP  = "http"
 	schemeHTTPS = "https"
 )
+
+// ErrRedirectPolicy marks an error produced by checkRedirect, so the fetch boundary can
+// recognise it and return it directly instead of letting net/http wrap it in a
+// *url.Error carrying the raw Location header. See safeURL for why that matters.
+var ErrRedirectPolicy = errors.New("redirect refused by policy")
+
+// safeURL renders a URL for an error message with the userinfo and query string
+// removed, keeping the scheme, host and path.
+//
+// url.URL.Redacted is not enough: it masks only the password, leaving the username and
+// the whole query string intact. The query is where credentials actually live on this
+// code path - every presigned URL scheme a registry or CDN redirects to signs through
+// it (S3 X-Amz-Signature, Azure sig, GCS X-Goog-Signature, CloudFront Signature) - and
+// these errors reach operator logs and CR status conditions.
+//
+// The path is kept because it is what makes a message diagnosable, naming the artifact
+// that failed, and because the signing schemes above do not put secrets there. The
+// fragment is dropped as well; it is never sent to a server, so it carries no
+// information about what went wrong.
+func safeURL(u *url.URL) string {
+	if u == nil {
+		return "<unknown>"
+	}
+	redacted := *u
+	redacted.User = nil
+	redacted.RawQuery = ""
+	redacted.ForceQuery = false
+	redacted.Fragment = ""
+	redacted.RawFragment = ""
+	return redacted.String()
+}
+
+// safeURLString is safeURL for a URL that has not been parsed yet. An unparseable value
+// is never echoed back, since it may still contain a credential.
+func safeURLString(rawURL string) string {
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return "<unparseable URL>"
+	}
+	return safeURL(u)
+}
+
+// unwrapRedirectPolicy returns the policy error inside a *url.Error, or nil if err was
+// not caused by checkRedirect.
+//
+// net/http wraps a CheckRedirect failure in a *url.Error whose URL field is the raw
+// Location header. Returning the inner error drops that envelope, keeping the caller's
+// message free of a URL the policy itself was careful not to print.
+func unwrapRedirectPolicy(err error) error {
+	if !errors.Is(err, ErrRedirectPolicy) {
+		return nil
+	}
+	var uerr *url.Error
+	if errors.As(err, &uerr) {
+		return uerr.Err
+	}
+	return err
+}
+
+// redactURLError rewrites the URL inside a *url.Error to its scheme://host form.
+//
+// Transport failures - a refused connection, a TLS handshake error - are reported by
+// net/http as a *url.Error carrying the full request URL, and net/http strips only the
+// password from it. Any query-string credential in the URL being fetched would
+// otherwise reach the logs through this path.
+func redactURLError(err error) error {
+	var uerr *url.Error
+	if !errors.As(err, &uerr) {
+		return err
+	}
+	return &url.Error{Op: uerr.Op, URL: safeURLString(uerr.URL), Err: uerr.Err}
+}
 
 // Security holds the transport security settings shared by the OCI, HTTP and NPM
 // fetchers, so that a single set of flags means the same thing on every protocol.
@@ -151,15 +225,15 @@ func (s Security) checkRedirect(req *http.Request, via []*http.Request) error {
 	previous := via[len(via)-1].URL
 
 	if req.URL.Scheme != schemeHTTP && req.URL.Scheme != schemeHTTPS {
-		return fmt.Errorf("refusing to follow redirect to unsupported scheme %q (redirected from %q)",
-			req.URL.Scheme, previous.Redacted())
+		return fmt.Errorf("%w: unsupported scheme %q, redirected from %s",
+			ErrRedirectPolicy, req.URL.Scheme, safeURL(previous))
 	}
 	if previous.Scheme == schemeHTTPS && req.URL.Scheme != schemeHTTPS {
-		return fmt.Errorf("refusing to follow redirect from HTTPS to plaintext %q (redirected from %q)",
-			req.URL.Redacted(), previous.Redacted())
+		return fmt.Errorf("%w: %s redirected the transfer to plaintext %s",
+			ErrRedirectPolicy, safeURL(previous), safeURL(req.URL))
 	}
 	if len(via) >= maxRedirects {
-		return fmt.Errorf("stopped after %d redirects", maxRedirects)
+		return fmt.Errorf("%w: stopped after %d redirects", ErrRedirectPolicy, maxRedirects)
 	}
 	return nil
 }

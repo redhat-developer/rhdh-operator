@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -323,7 +324,7 @@ func TestHTTPFetcher_BlocksDowngradeFromHTTPS(t *testing.T) {
 
 	err := f.Fetch(context.Background(), redirectServer.URL+"/plugin.tar.gz", destDir)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "refusing to follow redirect from HTTPS to plaintext")
+	assert.Contains(t, err.Error(), "redirected the transfer to plaintext")
 	assert.NoFileExists(t, filepath.Join(destDir, "test.txt"))
 }
 
@@ -418,7 +419,7 @@ func TestHTTPFetcher_BlocksDowngradeAfterUpgrade(t *testing.T) {
 
 	err := f.Fetch(context.Background(), entry.URL+"/plugin.tar.gz", destDir)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "refusing to follow redirect from HTTPS to plaintext")
+	assert.Contains(t, err.Error(), "redirected the transfer to plaintext")
 	assert.NoFileExists(t, filepath.Join(destDir, "test.txt"))
 }
 
@@ -513,4 +514,88 @@ func TestHTTPFetcher_PrivateCADoesNotBlockOtherRoots(t *testing.T) {
 	destDir := t.TempDir()
 	require.NoError(t, f.Fetch(context.Background(), server.URL+"/plugin.tar.gz", destDir))
 	assert.FileExists(t, filepath.Join(destDir, "test.txt"))
+}
+
+// ============================================================================
+// Error redaction tests
+// ============================================================================
+
+// secretsInURL are the credential shapes a package URL can legitimately carry. A
+// presigned CDN blob puts its signature in the query string, which url.URL.Redacted
+// does NOT mask - it only masks the password in userinfo.
+const (
+	secretSignature = "s3cret-signature"
+	secretUser      = "s3cret-user"
+	secretPassword  = "s3cret-password"
+)
+
+// assertNoSecrets fails if any credential shape survived into the error text.
+func assertNoSecrets(t *testing.T, err error) {
+	t.Helper()
+	require.Error(t, err)
+	for _, secret := range []string{secretSignature, secretUser, secretPassword} {
+		assert.NotContains(t, err.Error(), secret,
+			"error must not disclose credentials from the URL: %v", err)
+	}
+}
+
+// TestHTTPFetcher_RedirectErrorHidesCredentials covers the full returned error, not just
+// the policy message: net/http wraps a CheckRedirect failure in a *url.Error carrying
+// the raw Location, so the fetch boundary has to unwrap it rather than rewrap it.
+func TestHTTPFetcher_RedirectErrorHidesCredentials(t *testing.T) {
+	// Destination: a presigned plaintext blob, signature in the query.
+	finalServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/gzip")
+	}))
+	defer finalServer.Close()
+	destination := finalServer.URL + "/blob.tar.gz?X-Amz-Signature=" + secretSignature
+
+	redirectServer := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// NOSONAR - test-controlled redirect destination, not user input.
+		http.Redirect(w, r, destination, http.StatusFound)
+	}))
+	defer redirectServer.Close()
+
+	// Source: userinfo plus a query credential of its own.
+	source := strings.Replace(redirectServer.URL, "https://",
+		"https://"+secretUser+":"+secretPassword+"@", 1) + "/plugin.tar.gz?token=" + secretSignature
+
+	f := NewHTTPFetcher()
+	trustTLS(t, f, redirectServer)
+
+	err := f.Fetch(context.Background(), source, t.TempDir())
+	assertNoSecrets(t, err)
+	assert.Contains(t, err.Error(), "redirected the transfer to plaintext")
+}
+
+// TestHTTPFetcher_TransportErrorHidesCredentials covers the other path into a
+// *url.Error: a connection that never completes still reports the full request URL.
+func TestHTTPFetcher_TransportErrorHidesCredentials(t *testing.T) {
+	// Closed immediately, so the connection is refused.
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	unreachable := server.URL
+	server.Close()
+
+	source := strings.Replace(unreachable, "http://",
+		"http://"+secretUser+":"+secretPassword+"@", 1) + "/plugin.tar.gz?token=" + secretSignature
+
+	f := NewHTTPFetcher()
+	err := f.Fetch(context.Background(), source, t.TempDir())
+	assertNoSecrets(t, err)
+}
+
+// TestHTTPFetcher_StatusErrorHidesCredentials covers the non-url.Error path, where the
+// fetcher prints the URL itself rather than receiving one from net/http.
+func TestHTTPFetcher_StatusErrorHidesCredentials(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.NotFound(w, r)
+	}))
+	defer server.Close()
+
+	source := server.URL + "/plugin.tar.gz?X-Amz-Signature=" + secretSignature
+
+	f := NewHTTPFetcher()
+	err := f.Fetch(context.Background(), source, t.TempDir())
+	assertNoSecrets(t, err)
+	assert.Contains(t, err.Error(), "HTTP 404")
 }

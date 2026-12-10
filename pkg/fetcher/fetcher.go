@@ -85,6 +85,8 @@ func (f *Fetcher) FetchWithIntegrity(ctx context.Context, url string, destDir st
 	case utils.HasSchemePrefix(url, "file:"):
 		return copyLocal(url[len("file:"):], destDir)
 	default:
-		return fmt.Errorf("unsupported URL scheme: %s", url)
+		// Reported as scheme://host: an unroutable value may still carry a credential
+		// in its userinfo or query string.
+		return fmt.Errorf("unsupported URL scheme: %s", safeURLString(url))
 	}
 }

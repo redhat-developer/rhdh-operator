@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -451,4 +452,41 @@ func TestNPMFetcher_RejectsUntrustedServer(t *testing.T) {
 	err := f.FetchWithIntegrity(context.Background(), "test-plugin@1.0.0", t.TempDir(), "")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "certificate")
+}
+
+// TestNPMFetcher_TarballPolicyErrorHidesCredentials covers the npm equivalent of the
+// redirect-policy leak: an npm tarball URL is routinely a presigned CDN link, so the
+// refusal must not echo its query string back.
+func TestNPMFetcher_TarballPolicyErrorHidesCredentials(t *testing.T) {
+	plaintext := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/gzip")
+	}))
+	defer plaintext.Close()
+	tarballURL := plaintext.URL + "/test-plugin-1.0.0.tgz?X-Amz-Signature=" + secretSignature
+
+	registry := httptest.NewTLSServer(npmRegistryHandler(t, nil, tarballURL))
+	defer registry.Close()
+
+	f := NewNPMFetcher(WithNPMRegistry(registry.URL), WithNPMAuthToken(secretPassword))
+	f.client.Transport = registry.Client().Transport
+
+	err := f.FetchWithIntegrity(context.Background(), "test-plugin@1.0.0", t.TempDir(), "")
+	assertNoSecrets(t, err)
+	assert.Contains(t, err.Error(), "refusing to download over plaintext")
+}
+
+// TestNPMFetcher_RegistryErrorHidesCredentials covers userinfo on the registry URL
+// itself, which reaches errors through the *url.Error net/http returns.
+func TestNPMFetcher_RegistryErrorHidesCredentials(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	unreachable := server.URL
+	server.Close()
+
+	registryURL := strings.Replace(unreachable, "http://",
+		"http://"+secretUser+":"+secretPassword+"@", 1)
+
+	f := NewNPMFetcher(WithNPMRegistry(registryURL))
+
+	err := f.FetchWithIntegrity(context.Background(), "test-plugin@1.0.0", t.TempDir(), "")
+	assertNoSecrets(t, err)
 }
