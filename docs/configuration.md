@@ -994,9 +994,16 @@ spec:
 | Variable | Description |
 |----------|-------------|
 | `DOCKER_CONFIG` | Path to directory containing docker config.json (or auth.json) |
-| `CA_FILE` | Path to CA certificate file for TLS verification. Applies to OCI, HTTPS and NPM downloads |
-| `SKIP_TLS_VERIFY` | Set to `true` to skip TLS certificate verification; the connection stays encrypted (not recommended for production) |
-| `INSECURE` | Set to `true` to allow plaintext HTTP: plain-HTTP OCI registries, plaintext NPM registry and tarball URLs, and redirects that leave HTTPS for HTTP. Exposes credentials and payloads in plain text (development only). Does not skip certificate verification — combine with `SKIP_TLS_VERIFY` if needed |
+| `CA_FILE` | Path to CA certificate file for TLS verification. For OCI it replaces the trust roots, pinning to that CA; for HTTPS and NPM downloads it is added to the system roots |
+| `SKIP_TLS_VERIFY` | Set to `true` to skip TLS certificate verification for OCI registries only; the connection stays encrypted (not recommended for production) |
+| `INSECURE` | Set to `true` to allow plaintext HTTP: plain-HTTP OCI registries, plaintext NPM registry and tarball URLs, and redirects that leave HTTPS for HTTP. Exposes credentials and payloads in plain text (development only). Does not skip certificate verification — for an OCI registry with an untrusted certificate, combine it with `SKIP_TLS_VERIFY` |
+
+A plugin list often mixes sources: a private OCI registry alongside public HTTPS
+archives and npmjs.org. The TLS settings are scoped accordingly, so that an override
+needed to reach the private registry does not weaken the public downloads in the same
+list. `SKIP_TLS_VERIFY` applies to OCI only, and `CA_FILE` is added to the system roots
+for HTTPS and NPM rather than replacing them. HTTPS and NPM have no way to disable
+certificate verification; trust a private host by supplying its CA through `CA_FILE`.
 
 By default a redirect is followed only if its target is HTTPS, so a download that starts
 over HTTPS cannot be diverted onto a plaintext connection. This is separate from

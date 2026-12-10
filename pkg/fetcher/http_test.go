@@ -415,3 +415,54 @@ func TestHTTPFetcher_DirectURLWorks(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "direct download", string(data))
 }
+
+// TestHTTPFetcher_RejectsUntrustedServer is the HTTPS half of the mixed-source
+// regression check: SKIP_TLS_VERIFY is scoped to OCI, so an untrusted certificate on
+// an HTTPS archive host must still be refused. The fetcher is built from the download
+// Security value, which never carries SkipTLSVerify.
+func TestHTTPFetcher_RejectsUntrustedServer(t *testing.T) {
+	tarball := createTestTarGz(t, map[string]string{"test.txt": "content"})
+
+	// Self-signed, and deliberately not added to the fetcher's trust roots.
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/gzip")
+		_, _ = w.Write(tarball)
+	}))
+	defer server.Close()
+
+	// Insecure is set to show it governs plaintext only, not certificate verification.
+	f := NewHTTPFetcher(WithHTTPSecurity(Security{Insecure: true, AppendCACert: true}))
+	destDir := t.TempDir()
+
+	err := f.Fetch(context.Background(), server.URL+"/plugin.tar.gz", destDir)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "certificate")
+	assert.NoFileExists(t, filepath.Join(destDir, "test.txt"))
+}
+
+// TestHTTPFetcher_PrivateCADoesNotBlockOtherRoots covers the other direction: a CA
+// supplied for a private registry is appended, so it must not be the *only* root the
+// HTTPS fetcher will accept.
+func TestHTTPFetcher_PrivateCADoesNotBlockOtherRoots(t *testing.T) {
+	tarball := createTestTarGz(t, map[string]string{"test.txt": "content"})
+
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/gzip")
+		_, _ = w.Write(tarball)
+	}))
+	defer server.Close()
+
+	// Stands in for the system pool: a root unrelated to the private CA_FILE bundle.
+	f := NewHTTPFetcher(WithHTTPSecurity(Security{CACert: testCACert(t), AppendCACert: true}))
+	pool := x509.NewCertPool()
+	pool.AddCert(server.Certificate())
+	require.True(t, pool.AppendCertsFromPEM(testCACert(t)))
+	f.client.Transport = &http.Transport{TLSClientConfig: &tls.Config{
+		RootCAs:    pool,
+		MinVersion: tls.VersionTLS12,
+	}}
+
+	destDir := t.TempDir()
+	require.NoError(t, f.Fetch(context.Background(), server.URL+"/plugin.tar.gz", destDir))
+	assert.FileExists(t, filepath.Join(destDir, "test.txt"))
+}

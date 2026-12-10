@@ -10,7 +10,6 @@ import (
 
 // Fetcher downloads plugins/artifacts from various sources
 type Fetcher struct {
-	sec      Security
 	ociOpts  []OCIOption
 	httpOpts []HTTPOption
 	npmOpts  []NPMOption
@@ -25,34 +24,25 @@ type FetcherOption func(*Fetcher)
 
 // New creates a new Fetcher with the given options.
 //
-// Options are collected first and the per-protocol fetchers built afterwards, so that
-// the order in which they are passed does not matter and WithSecurity is not undone by
-// a later WithOCIOptions.
+// There is deliberately no option that applies one Security value to every protocol.
+// A single plugin list routinely mixes sources - a private OCI registry alongside
+// public HTTPS archives and npmjs.org - so a trust override needed to reach one of
+// them must be requested per transport rather than weakening all of them at once.
+// See buildSecurity in cmd/plugin-fetch for how the environment variables map on.
+//
+// Options are collected first and the per-protocol fetchers built afterwards, so the
+// order in which they are passed does not matter.
 func New(opts ...FetcherOption) *Fetcher {
 	f := &Fetcher{}
 	for _, opt := range opts {
 		opt(f)
 	}
 
-	// Security first, so an explicit per-protocol option can still override it.
-	f.oci = NewOCIFetcher(append([]OCIOption{WithOCISecurity(f.sec)}, f.ociOpts...)...)
-	f.http = NewHTTPFetcher(append([]HTTPOption{WithHTTPSecurity(f.sec)}, f.httpOpts...)...)
-	f.npm = NewNPMFetcher(append([]NPMOption{WithNPMSecurity(f.sec)}, f.npmOpts...)...)
+	f.oci = NewOCIFetcher(f.ociOpts...)
+	f.http = NewHTTPFetcher(f.httpOpts...)
+	f.npm = NewNPMFetcher(f.npmOpts...)
 
 	return f
-}
-
-// WithSecurity applies the same transport security settings to every protocol, so that
-// one set of flags means the same thing whether a plugin arrives over OCI, HTTPS or NPM.
-//
-// Note that the redirect policy in Security reaches the HTTP and NPM fetchers only: the
-// OCI path hands a RoundTripper to go-containerregistry, which builds its own
-// http.Client internally and exposes no CheckRedirect hook. The TLS settings apply to
-// all three.
-func WithSecurity(sec Security) FetcherOption {
-	return func(f *Fetcher) {
-		f.sec = sec
-	}
 }
 
 // WithOCIOptions configures the OCI fetcher with the given options

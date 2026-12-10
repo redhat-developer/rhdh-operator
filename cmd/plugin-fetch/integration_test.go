@@ -199,3 +199,44 @@ func TestPluginName(t *testing.T) {
 		})
 	}
 }
+
+// TestBuildSecurity_ScopesTLSOverrides pins how the transport environment variables map
+// onto the two trust domains. A plugin list routinely mixes a private OCI registry with
+// public HTTPS archives and npmjs.org, so an override needed for the registry must not
+// weaken the download sources.
+func TestBuildSecurity_ScopesTLSOverrides(t *testing.T) {
+	caCert := []byte("-----BEGIN CERTIFICATE-----\nfake\n-----END CERTIFICATE-----")
+
+	t.Run("skip TLS verify stays on OCI", func(t *testing.T) {
+		ociSec, downloadSec := buildSecurity(false, true, nil)
+
+		assert.True(t, ociSec.SkipTLSVerify)
+		assert.False(t, downloadSec.SkipTLSVerify,
+			"SKIP_TLS_VERIFY must not disable certificate verification for HTTPS and NPM")
+	})
+
+	t.Run("CA bundle is appended for downloads and replaced for OCI", func(t *testing.T) {
+		ociSec, downloadSec := buildSecurity(false, false, caCert)
+
+		assert.Equal(t, caCert, ociSec.CACert)
+		assert.False(t, ociSec.AppendCACert, "OCI pins trust to the configured CA")
+
+		assert.Equal(t, caCert, downloadSec.CACert)
+		assert.True(t, downloadSec.AppendCACert,
+			"a private CA must not displace the public roots HTTPS and NPM downloads need")
+	})
+
+	t.Run("insecure is shared", func(t *testing.T) {
+		ociSec, downloadSec := buildSecurity(true, false, nil)
+
+		assert.True(t, ociSec.Insecure)
+		assert.True(t, downloadSec.Insecure)
+	})
+
+	t.Run("defaults leave every override off", func(t *testing.T) {
+		ociSec, downloadSec := buildSecurity(false, false, nil)
+
+		assert.Equal(t, fetcher.Security{}, ociSec)
+		assert.Equal(t, fetcher.Security{AppendCACert: true}, downloadSec)
+	})
+}

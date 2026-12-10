@@ -421,3 +421,21 @@ func TestNPMFetcher_OwnsItsClient(t *testing.T) {
 	assert.NotSame(t, http.DefaultClient, f.client)
 	assert.NotNil(t, f.client.CheckRedirect)
 }
+
+// TestNPMFetcher_RejectsUntrustedServer is the NPM half of the mixed-source regression
+// check: an OCI SKIP_TLS_VERIFY exception must not make npmjs.org, or any other npm
+// registry, accept an untrusted certificate.
+func TestNPMFetcher_RejectsUntrustedServer(t *testing.T) {
+	// Self-signed, and deliberately not added to the fetcher's trust roots.
+	registry := httptest.NewTLSServer(npmRegistryHandler(t, nil, ""))
+	defer registry.Close()
+
+	f := NewNPMFetcher(
+		WithNPMRegistry(registry.URL),
+		WithNPMSecurity(Security{Insecure: true, AppendCACert: true}),
+	)
+
+	err := f.FetchWithIntegrity(context.Background(), "test-plugin@1.0.0", t.TempDir(), "")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "certificate")
+}

@@ -38,13 +38,43 @@ type Security struct {
 
 	// SkipTLSVerify keeps HTTPS but skips certificate verification. The connection
 	// stays encrypted; only the identity of the peer goes unchecked.
+	//
+	// This is deliberately not shared between transports by the caller: an override
+	// needed to reach one private registry must not silently disable verification for
+	// every other host an install also talks to. See buildSecurity in cmd/plugin-fetch.
 	SkipTLSVerify bool
 
-	// CACert is a PEM bundle used in place of the system CA pool. An unparseable
-	// bundle is ignored, falling back to the system pool, so that the failure
-	// surfaces as a clear TLS verification error at fetch time rather than as a
-	// silently trusting client.
+	// CACert is a PEM bundle of additional or replacement trust roots. An unparseable
+	// bundle is ignored, falling back to the system pool, so that the failure surfaces
+	// as a clear TLS verification error at fetch time rather than as a silently
+	// trusting client. How the bundle is applied depends on AppendCACert.
 	CACert []byte
+
+	// AppendCACert adds CACert to the system pool instead of replacing it.
+	//
+	// Replacing (the default) pins trust to exactly the given roots, which is what a
+	// caller fetching from one known private registry wants. Appending is for
+	// transports that also reach public hosts in the same install - a plugin list can
+	// mix a private OCI registry with public HTTPS archives and npmjs.org - where
+	// replacing the system pool would make every public download fail verification.
+	AppendCACert bool
+}
+
+// certPool returns the pool CACert should be added to: the system pool when appending,
+// an empty one when replacing.
+//
+// A nil return means no usable pool, in which case the caller leaves RootCAs unset so
+// that verification falls back to the system defaults rather than to a pool holding
+// only the configured roots.
+func (s Security) certPool() *x509.CertPool {
+	if !s.AppendCACert {
+		return x509.NewCertPool()
+	}
+	pool, err := x509.SystemCertPool()
+	if err != nil {
+		return nil
+	}
+	return pool
 }
 
 // transport builds the RoundTripper described by s.
@@ -64,13 +94,13 @@ func (s Security) transport() http.RoundTripper {
 		customized = true
 	}
 	if len(s.CACert) > 0 {
-		pool := x509.NewCertPool()
-		if pool.AppendCertsFromPEM(s.CACert) {
+		// An unparseable bundle, or an unreadable system pool, leaves RootCAs unset so
+		// the failure shows up as a clear TLS verification error rather than as a
+		// silently trusting client or one that has lost its public roots.
+		if pool := s.certPool(); pool != nil && pool.AppendCertsFromPEM(s.CACert) {
 			tlsConfig.RootCAs = pool
 			customized = true
 		}
-		// An unparseable bundle leaves the system pool in place, so the failure shows
-		// up as a clear TLS verification error rather than a silently trusting client.
 	}
 
 	base, ok := http.DefaultTransport.(*http.Transport)

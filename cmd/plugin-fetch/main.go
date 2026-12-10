@@ -23,7 +23,7 @@ const (
 	DockerConfigEnvVar   = "DOCKER_CONFIG"   // Path to dockerconfigjson file
 	CAFileEnvVar         = "CA_FILE"         // Path to CA certificate file
 	InsecureEnvVar       = "INSECURE"        // Enable plain HTTP protocol (true/false). WARNING: Exposes credentials.
-	SkipTLSVerifyEnvVar  = "SKIP_TLS_VERIFY" // Skip TLS certificate verification for HTTPS (true/false)
+	SkipTLSVerifyEnvVar  = "SKIP_TLS_VERIFY" // Skip TLS certificate verification for OCI registries (true/false)
 	PluginModeEnvVar     = "PLUGIN_MODE"     // Validate annotation and extract plugin subdirectory (default: true)
 	ParallelEnvVar       = "PARALLEL"        // Number of parallel downloads (default: 4)
 	LockFileEnvVar       = "LOCK_FILE"       // Lock file path (default: OUTPUT_DIR/install-dynamic-plugins.lock)
@@ -44,6 +44,37 @@ const (
 type Package struct {
 	URL       string
 	Integrity string
+}
+
+// buildSecurity maps the transport environment variables onto the two trust domains an
+// install talks to: OCI registries, and the HTTPS/NPM sources a plugin list downloads
+// archives from. A single list routinely mixes them - a private OCI registry alongside
+// public HTTPS archives and npmjs.org - so the settings are deliberately not shared:
+//
+//   - SKIP_TLS_VERIFY applies to OCI only. Turning off verification to reach one
+//     private registry must not also make every public download host's certificate
+//     acceptable. There is no equivalent for HTTPS and NPM: a private host with its own
+//     CA is trusted through CA_FILE, which is the supported route.
+//
+//   - CA_FILE is honoured by both, but applied differently. OCI *replaces* the trust
+//     roots, pinning to the registry's CA, which is the pre-existing behaviour. HTTPS
+//     and NPM *append* to the system pool, because replacing it would make every
+//     public download in a mixed-source install fail verification.
+//
+//   - INSECURE is shared, because it only takes effect where a plaintext URL or
+//     redirect is actually encountered rather than weakening every connection.
+func buildSecurity(insecure, skipTLSVerifyOCI bool, caCert []byte) (oci, download fetcher.Security) {
+	oci = fetcher.Security{
+		Insecure:      insecure,
+		SkipTLSVerify: skipTLSVerifyOCI,
+		CACert:        caCert,
+	}
+	download = fetcher.Security{
+		Insecure:     insecure,
+		CACert:       caCert,
+		AppendCACert: true,
+	}
+	return oci, download
 }
 
 func main() {
@@ -100,21 +131,18 @@ func main() {
 		}
 	}()
 
-	// Transport security, applied identically to OCI, HTTPS and NPM downloads
-	sec := fetcher.Security{
-		Insecure:      insecure,
-		SkipTLSVerify: skipTLSVerify,
-	}
+	var caCert []byte
 	if caFile != "" {
-		caCert, err := os.ReadFile(caFile)
+		var err error
+		caCert, err = os.ReadFile(caFile)
 		if err != nil {
 			fatal(termLog, startTime, "Error reading CA file: %v", err)
 		}
-		sec.CACert = caCert
 	}
+	ociSec, downloadSec := buildSecurity(insecure, skipTLSVerify, caCert)
 
 	// Build base OCI options (shared by plugins and catalog index)
-	baseOciOpts := []fetcher.OCIOption{fetcher.WithOCISecurity(sec)}
+	baseOciOpts := []fetcher.OCIOption{fetcher.WithOCISecurity(ociSec)}
 	if dockerConfig != "" {
 		secret, err := os.ReadFile(dockerConfig)
 		if err != nil {
@@ -146,9 +174,9 @@ func main() {
 
 	// Create fetcher
 	f := fetcher.New(
-		fetcher.WithSecurity(sec),
 		fetcher.WithOCIOptions(ociOpts...),
-		fetcher.WithNPMOptions(npmOpts...),
+		fetcher.WithHTTPOptions(fetcher.WithHTTPSecurity(downloadSec)),
+		fetcher.WithNPMOptions(append(npmOpts, fetcher.WithNPMSecurity(downloadSec))...),
 	)
 
 	// Read packages from input file
