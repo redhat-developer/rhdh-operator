@@ -367,4 +367,81 @@ spec:
 		}, 20*time.Second, time.Second).Should(Succeed())
 
 	})
+
+	It("creates Backstage with inline app-config (with and without injectionOrder)", func() {
+
+		inlineYAML := `app:
+  title: My Inline App
+  baseUrl: http://localhost:3000
+backend:
+  baseUrl: http://localhost:7007
+  listen:
+    port: 7007`
+
+		// Create spec ConfigMaps for testing order
+		appConfigBefore := generateConfigMap(ctx, k8sClient, "app-config-before", ns, map[string]string{"before.yaml": "app:"}, nil, nil)
+		appConfigAfter := generateConfigMap(ctx, k8sClient, "app-config-after", ns, map[string]string{"after.yaml": "app:"}, nil, nil)
+
+		postSpec := model.InjectionOrderPostSpec
+		bs := api.BackstageSpec{
+			Application: &api.Application{
+				AppConfig: &api.AppConfig{
+					Inline: &inlineYAML,
+					ConfigMaps: []api.FileObjectRef{
+						{Name: appConfigBefore},                           // Phase 1: before inline
+						{Name: appConfigAfter, InjectionOrder: &postSpec}, // Phase 3: after inline
+					},
+				},
+			},
+		}
+
+		backstageName := createAndReconcileBackstage(ctx, ns, bs, "")
+
+		Eventually(func(g Gomega) {
+			deploy, err := backstageDeployment(ctx, k8sClient, ns, backstageName)
+			g.Expect(err).ShouldNot(HaveOccurred())
+
+			podSpec := deploy.PodSpec()
+			backstageContainer := backstageContainer(*podSpec)
+
+			By("checking if inline ConfigMap is created")
+			inlineCMName := model.DefaultMultiObjectName("appconfig", backstageName, model.InlineAppConfigName)
+			cm := &corev1.ConfigMap{}
+			err = k8sClient.Get(ctx, types.NamespacedName{Namespace: ns, Name: inlineCMName}, cm)
+			g.Expect(err).ShouldNot(HaveOccurred())
+
+			By("checking if inline ConfigMap contains correct data")
+			g.Expect(cm.Data).To(HaveKey(model.InlineAppConfigFile))
+			g.Expect(cm.Data[model.InlineAppConfigFile]).To(Equal(inlineYAML))
+
+			By("checking if inline ConfigMap volume is added to PodSpec")
+			g.Expect(utils.GenerateVolumeNameFromCmOrSecret(inlineCMName)).To(BeAddedAsVolumeToPodSpec(*podSpec))
+
+			By("checking if inline ConfigMap is mounted to the Backstage container")
+			g.Expect("/opt/app-root/src/" + model.InlineAppConfigFile).To(BeMountedToContainer(backstageContainer))
+
+			By("checking if inline app-config arg is added to the Backstage container")
+			g.Expect("/opt/app-root/src/" + model.InlineAppConfigFile).To(BeAddedAsArgToContainer(backstageContainer))
+
+			By("verifying three-phase merge order in --config args")
+			args := backstageContainer.Args
+			positions := make(map[string]int)
+			for i, arg := range args {
+				if arg == "/opt/app-root/src/before.yaml" {
+					positions["before"] = i
+				} else if arg == "/opt/app-root/src/"+model.InlineAppConfigFile {
+					positions["inline"] = i
+				} else if arg == "/opt/app-root/src/after.yaml" {
+					positions["after"] = i
+				}
+			}
+
+			// Verify order: before → inline → after
+			g.Expect(positions["before"]).To(BeNumerically("<", positions["inline"]),
+				"spec ConfigMap without injectionOrder should come before inline")
+			g.Expect(positions["inline"]).To(BeNumerically("<", positions["after"]),
+				"inline should come before spec ConfigMap with injectionOrder: post-spec")
+
+		}, time.Minute, time.Second).Should(Succeed(), controllerMessage())
+	})
 })
