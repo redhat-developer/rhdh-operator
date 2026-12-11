@@ -11,12 +11,33 @@ import (
 
 // HTTPFetcher downloads plugins from HTTP/HTTPS URLs
 type HTTPFetcher struct {
+	sec    Security
 	client *http.Client
 }
 
-// NewHTTPFetcher creates a new HTTP fetcher
-func NewHTTPFetcher() *HTTPFetcher {
-	return &HTTPFetcher{client: http.DefaultClient}
+// HTTPOption configures the HTTP fetcher
+type HTTPOption func(*HTTPFetcher)
+
+// NewHTTPFetcher creates a new HTTP fetcher.
+//
+// By default it follows redirects only to HTTPS targets, capped at maxRedirects.
+// The package URL itself is validated by the operator before reaching this fetcher
+// (see DynaPlugin.ValidatePackageURLSecurity), but a redirect target is chosen by the
+// remote server at fetch time and can only be checked here. See Security.
+func NewHTTPFetcher(opts ...HTTPOption) *HTTPFetcher {
+	f := &HTTPFetcher{}
+	for _, opt := range opts {
+		opt(f)
+	}
+	f.client = f.sec.httpClient()
+	return f
+}
+
+// WithHTTPSecurity applies shared transport security settings (see Security).
+func WithHTTPSecurity(sec Security) HTTPOption {
+	return func(f *HTTPFetcher) {
+		f.sec = sec
+	}
 }
 
 // Fetch downloads from HTTP URL and extracts to destDir
@@ -33,12 +54,22 @@ func (f *HTTPFetcher) FetchWithIntegrity(ctx context.Context, url string, destDi
 
 	resp, err := f.client.Do(req)
 	if err != nil {
-		return fmt.Errorf("failed to download %s: %w", url, err)
+		// A redirect-policy failure is returned unwrapped. net/http packages it in a
+		// *url.Error whose URL field is the raw Location, stripped of its password but
+		// not of its query string - which is where a presigned CDN blob carries its
+		// signature. The policy error already names the hosts involved.
+		if policyErr := unwrapRedirectPolicy(err); policyErr != nil {
+			return policyErr
+		}
+		// Everything else keeps the *url.Error envelope, redacted on both sides: its
+		// URL field, and its cause, which for an unparseable redirect target is built
+		// from the raw Location header.
+		return fmt.Errorf("failed to download from %s: %w", safeURLString(url), redactURLError(err))
 	}
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("HTTP %d for %s", resp.StatusCode, url)
+		return fmt.Errorf("HTTP %d from %s", resp.StatusCode, safeURLString(url))
 	}
 
 	// Create dest directory
@@ -49,7 +80,8 @@ func (f *HTTPFetcher) FetchWithIntegrity(ctx context.Context, url string, destDi
 	// Verify it's a tarball - plugins must be tarballs
 	contentType := resp.Header.Get("Content-Type")
 	if !isTarball(url, contentType) {
-		return fmt.Errorf("HTTP response is not a tarball (Content-Type: %s, URL: %s)", contentType, url)
+		return fmt.Errorf("HTTP response from %s is not a tarball (Content-Type: %s)",
+			safeURLString(url), contentType)
 	}
 
 	// Read body into memory for integrity check

@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -23,7 +24,7 @@ const (
 	DockerConfigEnvVar   = "DOCKER_CONFIG"   // Path to dockerconfigjson file
 	CAFileEnvVar         = "CA_FILE"         // Path to CA certificate file
 	InsecureEnvVar       = "INSECURE"        // Enable plain HTTP protocol (true/false). WARNING: Exposes credentials.
-	SkipTLSVerifyEnvVar  = "SKIP_TLS_VERIFY" // Skip TLS certificate verification for HTTPS (true/false)
+	SkipTLSVerifyEnvVar  = "SKIP_TLS_VERIFY" // Skip TLS certificate verification for OCI registries (true/false)
 	PluginModeEnvVar     = "PLUGIN_MODE"     // Validate annotation and extract plugin subdirectory (default: true)
 	ParallelEnvVar       = "PARALLEL"        // Number of parallel downloads (default: 4)
 	LockFileEnvVar       = "LOCK_FILE"       // Lock file path (default: OUTPUT_DIR/install-dynamic-plugins.lock)
@@ -44,6 +45,64 @@ const (
 type Package struct {
 	URL       string
 	Integrity string
+}
+
+// warnIfInsecureWithoutSkipTLSVerify flags a configuration that changed meaning.
+//
+// INSECURE used to imply skipping certificate verification, and was documented as doing
+// exactly that, so it is what an operator would have reached for to use a registry with
+// a self-signed certificate. It now selects the plain HTTP protocol and nothing else.
+//
+// go-containerregistry still attempts HTTPS first even for an insecure registry
+// (transport.Ping appends "http" as a fallback rather than replacing "https"), so such a
+// registry now fails certificate verification, and falls back to plaintext only if it
+// also serves plain HTTP. Either outcome is surprising, and the resulting x509 error
+// gives no hint that SKIP_TLS_VERIFY is the missing piece - hence this warning.
+func warnIfInsecureWithoutSkipTLSVerify(w io.Writer, insecure, skipTLSVerify bool) {
+	if !insecure || skipTLSVerify {
+		return
+	}
+	_, _ = fmt.Fprintf(w, "Warning: %s=true no longer skips TLS certificate verification; "+
+		"it now only enables the plain HTTP protocol for OCI registries. If your registry "+
+		"serves HTTPS with an untrusted certificate, set %s=true as well, or supply its CA "+
+		"through %s.\n", InsecureEnvVar, SkipTLSVerifyEnvVar, CAFileEnvVar)
+}
+
+// buildSecurity maps the transport environment variables onto the two trust domains an
+// install talks to: OCI registries, and the HTTPS/NPM sources a plugin list downloads
+// archives from. A single list routinely mixes them - a private OCI registry alongside
+// public HTTPS archives and npmjs.org - so the settings are deliberately not shared:
+//
+//   - SKIP_TLS_VERIFY applies to OCI only. Turning off verification to reach one
+//     private registry must not also make every public download host's certificate
+//     acceptable. There is no equivalent for HTTPS and NPM: a private host with its own
+//     CA is trusted through CA_FILE, which is the supported route.
+//
+//   - CA_FILE is honoured by both, but applied differently. OCI *replaces* the trust
+//     roots, pinning to the registry's CA, which is the pre-existing behaviour. HTTPS
+//     and NPM *append* to the system pool, because replacing it would make every
+//     public download in a mixed-source install fail verification.
+//
+//   - INSECURE applies to OCI only. NPM requests carry an Authorization bearer token,
+//     so an exception taken out to reach a plain-HTTP registry must not be able to put
+//     that token on the wire in cleartext. Archive and NPM downloads therefore require
+//     HTTPS once a fetch is under way, with no opt-out.
+//
+// None of this blocks plaintext development: a direct http:// package URL is admitted
+// by the operator through ALLOW_INSECURE_PACKAGE_URLS and fetched as declared. What the
+// init container will not do is follow a redirect back to plaintext, or talk to a
+// plaintext NPM registry - separate decisions from admitting the URL itself.
+func buildSecurity(insecureOCI, skipTLSVerifyOCI bool, caCert []byte) (oci, download fetcher.Security) {
+	oci = fetcher.Security{
+		Insecure:      insecureOCI,
+		SkipTLSVerify: skipTLSVerifyOCI,
+		CACert:        caCert,
+	}
+	download = fetcher.Security{
+		CACert:       caCert,
+		AppendCACert: true,
+	}
+	return oci, download
 }
 
 func main() {
@@ -74,6 +133,8 @@ func main() {
 	npmAuthToken := utils.StringEnvVar(NPMAuthTokenEnvVar, "")
 	npmConfigFile := utils.StringEnvVar(NPMConfigEnvVar, "")
 
+	warnIfInsecureWithoutSkipTLSVerify(os.Stderr, insecure, skipTLSVerify)
+
 	// Handle signals
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -100,21 +161,18 @@ func main() {
 		}
 	}()
 
-	// Build base OCI options (shared by plugins and catalog index)
-	var baseOciOpts []fetcher.OCIOption
-	if insecure {
-		baseOciOpts = append(baseOciOpts, fetcher.WithInsecure())
-	}
-	if skipTLSVerify {
-		baseOciOpts = append(baseOciOpts, fetcher.WithSkipTLSVerify())
-	}
+	var caCert []byte
 	if caFile != "" {
-		caCert, err := os.ReadFile(caFile)
+		var err error
+		caCert, err = os.ReadFile(caFile)
 		if err != nil {
 			fatal(termLog, startTime, "Error reading CA file: %v", err)
 		}
-		baseOciOpts = append(baseOciOpts, fetcher.WithCACert(caCert))
 	}
+	ociSec, downloadSec := buildSecurity(insecure, skipTLSVerify, caCert)
+
+	// Build base OCI options (shared by plugins and catalog index)
+	baseOciOpts := []fetcher.OCIOption{fetcher.WithOCISecurity(ociSec)}
 	if dockerConfig != "" {
 		secret, err := os.ReadFile(dockerConfig)
 		if err != nil {
@@ -147,7 +205,8 @@ func main() {
 	// Create fetcher
 	f := fetcher.New(
 		fetcher.WithOCIOptions(ociOpts...),
-		fetcher.WithNPMOptions(npmOpts...),
+		fetcher.WithHTTPOptions(fetcher.WithHTTPSecurity(downloadSec)),
+		fetcher.WithNPMOptions(append(npmOpts, fetcher.WithNPMSecurity(downloadSec))...),
 	)
 
 	// Read packages from input file

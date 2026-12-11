@@ -31,18 +31,18 @@ func TestWithSkipTLSVerify(t *testing.T) {
 	require.NotNil(t, transport.TLSClientConfig)
 	assert.True(t, transport.TLSClientConfig.InsecureSkipVerify)
 	// Should NOT set insecure flag (remains HTTPS)
-	assert.False(t, fetcher.insecure)
+	assert.False(t, fetcher.sec.Insecure)
 }
 
 func TestWithInsecure(t *testing.T) {
 	fetcher := NewOCIFetcher(WithInsecure())
 
-	transport, ok := fetcher.transport.(*http.Transport)
-	require.True(t, ok)
-	require.NotNil(t, transport.TLSClientConfig)
-	assert.True(t, transport.TLSClientConfig.InsecureSkipVerify)
 	// Should set insecure flag (uses HTTP)
-	assert.True(t, fetcher.insecure)
+	assert.True(t, fetcher.sec.Insecure)
+	// WithInsecure does NOT imply skipping certificate verification: it governs the
+	// protocol only, so the default transport is left untouched.
+	assert.False(t, fetcher.sec.SkipTLSVerify)
+	assert.Equal(t, http.DefaultTransport, fetcher.transport)
 }
 
 func TestSkipTLSVerifyUsesHTTPS(t *testing.T) {
@@ -280,7 +280,7 @@ func TestWithDockerConfig_Invalid(t *testing.T) {
 	assert.Equal(t, authn.DefaultKeychain, fetcher.keychain)
 }
 
-func TestInsecureOverridesCACert(t *testing.T) {
+func TestInsecureComposesWithCACert(t *testing.T) {
 	caCert := []byte(`-----BEGIN CERTIFICATE-----
 MIIDAzCCAeugAwIBAgIUIzY7ufM5PVWGCBw22V3JZPNkhTwwDQYJKoZIhvcNAQEL
 BQAwETEPMA0GA1UEAwwGdGVzdGNhMB4XDTI2MDkwODA3NTczN1oXDTI3MDkwODA3
@@ -301,7 +301,7 @@ uSe02gSkNpStED1tN4YzA7z1S/tyLw8rQeAQL3CfAz9tMZHcv6cW0nkCMXpNNJc7
 xEeZn/ELwg==
 -----END CERTIFICATE-----`)
 
-	// WithInsecure applied after WithCACert should override
+	// Options compose: neither discards the transport built by the other.
 	fetcher := NewOCIFetcher(
 		WithCACert(caCert),
 		WithInsecure(),
@@ -310,11 +310,61 @@ xEeZn/ELwg==
 	transport, ok := fetcher.transport.(*http.Transport)
 	require.True(t, ok)
 	require.NotNil(t, transport.TLSClientConfig)
-	// InsecureSkipVerify should be true since it was applied last
-	assert.True(t, transport.TLSClientConfig.InsecureSkipVerify)
+	// The CA survives WithInsecure, and WithInsecure does not turn off verification.
+	assert.NotNil(t, transport.TLSClientConfig.RootCAs)
+	assert.False(t, transport.TLSClientConfig.InsecureSkipVerify)
+	assert.True(t, fetcher.sec.Insecure)
+}
+
+// TestSkipTLSVerifyComposesWithCACert pins the fix for options that used to replace
+// c.transport wholesale: whichever was applied last silently discarded the other.
+func TestSkipTLSVerifyComposesWithCACert(t *testing.T) {
+	caCert := testCACert(t)
+
+	for _, order := range []struct {
+		name string
+		opts []OCIOption
+	}{
+		{"ca first", []OCIOption{WithCACert(caCert), WithSkipTLSVerify()}},
+		{"skip first", []OCIOption{WithSkipTLSVerify(), WithCACert(caCert)}},
+	} {
+		t.Run(order.name, func(t *testing.T) {
+			fetcher := NewOCIFetcher(order.opts...)
+
+			transport, ok := fetcher.transport.(*http.Transport)
+			require.True(t, ok)
+			require.NotNil(t, transport.TLSClientConfig)
+			assert.True(t, transport.TLSClientConfig.InsecureSkipVerify)
+			assert.NotNil(t, transport.TLSClientConfig.RootCAs)
+		})
+	}
 }
 
 // Helper types and functions
+
+// testCACert returns a self-signed CA certificate usable with WithCACert.
+func testCACert(t *testing.T) []byte {
+	t.Helper()
+	return []byte(`-----BEGIN CERTIFICATE-----
+MIIDAzCCAeugAwIBAgIUIzY7ufM5PVWGCBw22V3JZPNkhTwwDQYJKoZIhvcNAQEL
+BQAwETEPMA0GA1UEAwwGdGVzdGNhMB4XDTI2MDkwODA3NTczN1oXDTI3MDkwODA3
+NTczN1owETEPMA0GA1UEAwwGdGVzdGNhMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8A
+MIIBCgKCAQEAysJqbjbazjOtfFGwyju4iL3GPpV7EiLHC+ylqssjtEOeOmH7x/nL
+lakUw8d5wNerMtsha6L6CXvrloKbNgGMmZ6XNrvXcgHzxAq8Lm62Gm+6jc/M3ASV
+uEuMLOAdwvuBrzZpeMwrpBSgBSETkKIcrLGiUbCW14wRjkM9xdtSKrzAwlvp0AIh
+mm0N2H+AI8wi23VBmqP/dlh6PxqIUxNftPqputee+dOPDyoRL41TrYhruTCTViU5
+p9Lw7fkCXeP5p7m5B4b6Fe/HZxqz3DLukXFlRjUtmX/9xwrLZFV15NZDRZ94LIpw
+EGzeZcSyqZKNSUnfoQtmFph5br505XiNfwIDAQABo1MwUTAdBgNVHQ4EFgQU9136
+wHKbv30UeC7Syauw58dlDRowHwYDVR0jBBgwFoAU9136wHKbv30UeC7Syauw58dl
+DRowDwYDVR0TAQH/BAUwAwEB/zANBgkqhkiG9w0BAQsFAAOCAQEATSuRRn2bfs23
+Ixg9AOjdmrtNciWJ4lWZsbBmxkMSfhbvKgwatbvZUINdeF2MHxP0Ne/Omb9ToHpi
+4G3+BSHAB0V4gBIgti/vQI/R5OfW/f5xu1VgEeLZ/f5FTIMlxtcHr1ybbaxg2e8j
+UPls5wo0I4FlxCe2qLRWP2xiHSB/UwnjUjbw/UGEd6q2vKaDozuHWQctojRxDi1t
+grubJzad+j1FeXEDmJuM7ZN91U5oEbycHH1Nj7RYQGWjT6i2mXIijorvb5WjOKUp
+uSe02gSkNpStED1tN4YzA7z1S/tyLw8rQeAQL3CfAz9tMZHcv6cW0nkCMXpNNJc7
+xEeZn/ELwg==
+-----END CERTIFICATE-----`)
+}
 
 type authEntry struct {
 	Username string

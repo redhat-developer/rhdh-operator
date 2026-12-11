@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"path/filepath"
@@ -196,6 +197,78 @@ func TestPluginName(t *testing.T) {
 		t.Run(tt.url, func(t *testing.T) {
 			result := pluginName(tt.url)
 			assert.Equal(t, tt.expected, result)
+		})
+	}
+}
+
+// TestBuildSecurity_ScopesTLSOverrides pins how the transport environment variables map
+// onto the two trust domains. A plugin list routinely mixes a private OCI registry with
+// public HTTPS archives and npmjs.org, so an override needed for the registry must not
+// weaken the download sources.
+func TestBuildSecurity_ScopesTLSOverrides(t *testing.T) {
+	caCert := []byte("-----BEGIN CERTIFICATE-----\nfake\n-----END CERTIFICATE-----")
+
+	t.Run("skip TLS verify stays on OCI", func(t *testing.T) {
+		ociSec, downloadSec := buildSecurity(false, true, nil)
+
+		assert.True(t, ociSec.SkipTLSVerify)
+		assert.False(t, downloadSec.SkipTLSVerify,
+			"SKIP_TLS_VERIFY must not disable certificate verification for HTTPS and NPM")
+	})
+
+	t.Run("CA bundle is appended for downloads and replaced for OCI", func(t *testing.T) {
+		ociSec, downloadSec := buildSecurity(false, false, caCert)
+
+		assert.Equal(t, caCert, ociSec.CACert)
+		assert.False(t, ociSec.AppendCACert, "OCI pins trust to the configured CA")
+
+		assert.Equal(t, caCert, downloadSec.CACert)
+		assert.True(t, downloadSec.AppendCACert,
+			"a private CA must not displace the public roots HTTPS and NPM downloads need")
+	})
+
+	t.Run("insecure stays on OCI", func(t *testing.T) {
+		ociSec, downloadSec := buildSecurity(true, false, nil)
+
+		assert.True(t, ociSec.Insecure)
+		assert.False(t, downloadSec.Insecure,
+			"INSECURE must not reach the download path, whose NPM requests carry a bearer token")
+	})
+
+	t.Run("defaults leave every override off", func(t *testing.T) {
+		ociSec, downloadSec := buildSecurity(false, false, nil)
+
+		assert.Equal(t, fetcher.Security{}, ociSec)
+		assert.Equal(t, fetcher.Security{AppendCACert: true}, downloadSec)
+	})
+}
+
+func TestWarnIfInsecureWithoutSkipTLSVerify(t *testing.T) {
+	tests := []struct {
+		name          string
+		insecure      bool
+		skipTLSVerify bool
+		wantWarning   bool
+	}{
+		{name: "insecure alone warns", insecure: true, wantWarning: true},
+		{name: "insecure with skip verify is explicit", insecure: true, skipTLSVerify: true},
+		{name: "skip verify alone", skipTLSVerify: true},
+		{name: "neither"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var out bytes.Buffer
+			warnIfInsecureWithoutSkipTLSVerify(&out, tt.insecure, tt.skipTLSVerify)
+
+			if !tt.wantWarning {
+				assert.Empty(t, out.String())
+				return
+			}
+			// The warning has to name the variable that fixes it: the resulting
+			// x509 error mentions neither.
+			assert.Contains(t, out.String(), "SKIP_TLS_VERIFY")
+			assert.Contains(t, out.String(), "no longer skips TLS certificate verification")
 		})
 	}
 }

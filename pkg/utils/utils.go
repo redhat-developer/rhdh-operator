@@ -266,3 +266,13 @@ func ParseCommaSeparated(input string) []string {
 	}
 	return result
 }
+
+// HasSchemePrefix checks if url starts with the given URI scheme (case-insensitive per RFC 3986).
+// URI schemes are case-insensitive, so this handles FILE:, File:, OCI://, oci://, HTTPS://, etc.
+// Local path prefix "./" is NOT a URI scheme and should be checked case-sensitively.
+func HasSchemePrefix(url, scheme string) bool {
+	if len(url) < len(scheme) {
+		return false
+	}
+	return strings.EqualFold(url[:len(scheme)], scheme)
+}
