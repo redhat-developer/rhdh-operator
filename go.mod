@@ -2,7 +2,7 @@ module github.com/redhat-developer/rhdh-operator
 
 go 1.26.0
 
-toolchain go1.27.4
+toolchain go1.27.5
 
 // Preserve the Go 1.25 runtime semantics on this branch, so that security
 // fixes requiring a newer go directive can still land without changing the
