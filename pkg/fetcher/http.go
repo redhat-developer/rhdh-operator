@@ -61,6 +61,9 @@ func (f *HTTPFetcher) FetchWithIntegrity(ctx context.Context, url string, destDi
 		if policyErr := unwrapRedirectPolicy(err); policyErr != nil {
 			return policyErr
 		}
+		// Everything else keeps the *url.Error envelope, redacted on both sides: its
+		// URL field, and its cause, which for an unparseable redirect target is built
+		// from the raw Location header.
 		return fmt.Errorf("failed to download from %s: %w", safeURLString(url), redactURLError(err))
 	}
 	defer func() { _ = resp.Body.Close() }()

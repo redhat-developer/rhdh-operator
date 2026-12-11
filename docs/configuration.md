@@ -998,6 +998,25 @@ spec:
 | `SKIP_TLS_VERIFY` | Set to `true` to skip TLS certificate verification for OCI registries only; the connection stays encrypted (not recommended for production) |
 | `INSECURE` | Set to `true` to enable the plain HTTP protocol for OCI registries only. Exposes registry credentials in plain text (development only). Does not skip certificate verification — for an OCI registry with an untrusted certificate, combine it with `SKIP_TLS_VERIFY` |
 
+> **Breaking change:** `INSECURE` previously also skipped TLS certificate verification.
+> It now selects the plain HTTP protocol and nothing else. If you set `INSECURE=true` in
+> order to reach an OCI registry whose certificate is not trusted, add
+> `SKIP_TLS_VERIFY=true`, or supply the registry's CA through `CA_FILE`.
+>
+> The two settings were separated because skipping verification is a much larger
+> concession than allowing plain HTTP, and bundling them meant you could not have one
+> without the other. Note that an insecure registry is still contacted over HTTPS first —
+> plain HTTP is only a fallback — so after upgrading, a registry that relied on the old
+> behaviour fails in one of two ways:
+>
+> - **Hard failure** if it serves HTTPS only: the fetch stops with an `x509` certificate
+>   error, which does not mention either variable. The init container logs a warning at
+>   startup when `INSECURE=true` and `SKIP_TLS_VERIFY` is unset, naming the fix.
+> - **Silent downgrade to plaintext** if it serves both HTTPS and plain HTTP: HTTPS fails
+>   verification, the plain HTTP fallback succeeds, and the install completes with
+>   registry credentials sent in the clear. Set `SKIP_TLS_VERIFY=true` or `CA_FILE`
+>   explicitly to keep the connection encrypted.
+
 A plugin list often mixes sources: a private OCI registry alongside public HTTPS
 archives and npmjs.org. The transport settings are scoped accordingly, so that an
 override needed to reach the private registry does not weaken the public downloads in
@@ -1022,12 +1041,19 @@ target and the tarball URL an NPM registry returns in its metadata:
   takes nothing away.
 - `http://` → `https://` → `http://` is refused at the last hop. Once a transfer has
   been secured it may not return to plaintext.
-- An HTTPS NPM registry returning an `http://` tarball URL is refused, for the same
-  reason as a redirect — it is just expressed in JSON rather than a `Location` header.
+- An NPM registry returning an `http://` tarball URL is refused whenever its metadata
+  arrived over HTTPS, for the same reason as a redirect — it is just expressed in JSON
+  rather than a `Location` header. This follows the connection, not the configuration:
+  a plaintext `NPM_REGISTRY` that redirects to its HTTPS address has secured the
+  transfer, so a plaintext tarball from that point on is still a downgrade.
 
-Registry credentials are never sent over a plaintext connection. If `NPM_AUTH_TOKEN` is
-set and the registry URL is `http://`, the request is made without the token, which
-typically surfaces as a `401` from the registry rather than a disclosed credential.
+Registry credentials are never sent over a plaintext connection, whichever form they
+take. That covers `NPM_AUTH_TOKEN` and credentials embedded in a URL as
+`http://user:pass@registry/` — Go turns the latter into a `Basic` header automatically
+whenever none is already set, so both are removed at the transport, on the first
+request and on every redirect hop. A plaintext registry is therefore usable
+unauthenticated; an authenticated one answers `401` rather than disclosing the
+credential.
 
 #### Route
 

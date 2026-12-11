@@ -428,6 +428,63 @@ func TestNPMFetcher_RejectsDowngradedTarballURL(t *testing.T) {
 	assert.NotContains(t, err.Error(), "s3cret")
 }
 
+// TestNPMFetcher_RejectsDowngradeAfterRegistryUpgrade is the JSON counterpart of the
+// http -> https -> http redirect chain.
+//
+// A plaintext registry that answers 301 with its HTTPS address is an ordinary server
+// setup, and the upgrade is followed. From that point the metadata document has arrived
+// over TLS, so a plaintext tarball inside it is a downgrade - even though the registry
+// the user declared was itself plaintext. Comparing against the configured URL rather
+// than the one that answered would let this through.
+func TestNPMFetcher_RejectsDowngradeAfterRegistryUpgrade(t *testing.T) {
+	plaintext := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/gzip")
+	}))
+	defer plaintext.Close()
+
+	secure := httptest.NewTLSServer(npmRegistryHandler(t, nil, plaintext.URL+"/test-plugin-1.0.0.tgz"))
+	defer secure.Close()
+
+	declared := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// NOSONAR - test-controlled redirect destination, not user input.
+		http.Redirect(w, r, secure.URL+r.URL.Path, http.StatusMovedPermanently)
+	}))
+	defer declared.Close()
+
+	f := NewNPMFetcher(WithNPMRegistry(declared.URL), WithSkipIntegrityCheck())
+	f.client.Transport = secure.Client().Transport
+
+	err := f.FetchWithIntegrity(context.Background(), "test-plugin@1.0.0", t.TempDir(), "")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "refusing to download over plaintext")
+}
+
+// TestNPMFetcher_AllowsPlaintextTarballAfterRedirectToHTTP is the other half: the check
+// has to follow the connection in both directions. A registry that redirects within
+// plaintext never secured anything, so its plaintext tarball stays allowed and the
+// stricter rule above does not break a working plain-HTTP setup.
+func TestNPMFetcher_AllowsPlaintextTarballAfterRedirectToHTTP(t *testing.T) {
+	tarball := createTestTarGz(t, map[string]string{"package/index.js": "module.exports = {};"})
+
+	var actual *httptest.Server
+	actual = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		npmRegistryHandler(t, tarball, actual.URL+"/test-plugin-1.0.0.tgz")(w, r)
+	}))
+	defer actual.Close()
+
+	declared := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// NOSONAR - test-controlled redirect destination, not user input.
+		http.Redirect(w, r, actual.URL+r.URL.Path, http.StatusMovedPermanently)
+	}))
+	defer declared.Close()
+
+	f := NewNPMFetcher(WithNPMRegistry(declared.URL), WithSkipIntegrityCheck())
+
+	destDir := t.TempDir()
+	require.NoError(t, f.FetchWithIntegrity(context.Background(), "test-plugin@1.0.0", destDir, ""))
+	assert.FileExists(t, filepath.Join(destDir, "index.js"))
+}
+
 func TestNPMFetcher_OwnsItsClient(t *testing.T) {
 	// The NPM fetcher must not share http.DefaultClient: attaching a redirect policy
 	// to that global would reach every other user of it in the process.
@@ -489,4 +546,79 @@ func TestNPMFetcher_RegistryErrorHidesCredentials(t *testing.T) {
 
 	err := f.FetchWithIntegrity(context.Background(), "test-plugin@1.0.0", t.TempDir(), "")
 	assertNoSecrets(t, err)
+}
+
+// TestNPMFetcher_NoAuthorizationOverPlaintext covers every way an Authorization header
+// can reach a plaintext npm request. Withholding the bearer token is not enough on its
+// own: net/http synthesises Authorization: Basic from URL userinfo precisely when the
+// header is empty, so suppressing the token is the condition that triggers it.
+func TestNPMFetcher_NoAuthorizationOverPlaintext(t *testing.T) {
+	tests := []struct {
+		name      string
+		userinfo  string
+		authToken string
+	}{
+		{name: "token only", authToken: secretPassword},
+		{name: "url credentials only", userinfo: secretUser + ":" + secretPassword + "@"},
+		{name: "url credentials and token", userinfo: secretUser + ":" + secretPassword + "@", authToken: secretPassword},
+		{name: "username-only url credentials", userinfo: secretUser + "@"},
+		{name: "neither", userinfo: "", authToken: ""},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var receivedAuth string
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				receivedAuth = r.Header.Get("Authorization")
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(`{"dist-tags": {"latest": "1.0.0"}}`))
+			}))
+			defer server.Close()
+
+			registryURL := strings.Replace(server.URL, "http://", "http://"+tt.userinfo, 1)
+
+			opts := []NPMOption{WithNPMRegistry(registryURL)}
+			if tt.authToken != "" {
+				opts = append(opts, WithNPMAuthToken(tt.authToken))
+			}
+			f := NewNPMFetcher(opts...)
+
+			// The unauthenticated plaintext registry must keep working.
+			version, err := f.resolveLatestVersion(context.Background(), "test-pkg")
+			require.NoError(t, err)
+			assert.Equal(t, "1.0.0", version)
+
+			assert.Empty(t, receivedAuth,
+				"a plaintext request must not carry an Authorization header")
+		})
+	}
+}
+
+// TestNPMFetcher_NoAuthorizationOnPlaintextRedirect covers a redirect target carrying
+// its own userinfo. The hop is dispatched after the call site has finished, so only the
+// transport-level guard can catch it.
+func TestNPMFetcher_NoAuthorizationOnPlaintextRedirect(t *testing.T) {
+	var receivedAuth string
+	final := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		receivedAuth = r.Header.Get("Authorization")
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"dist-tags": {"latest": "1.0.0"}}`))
+	}))
+	defer final.Close()
+
+	// Redirect to a plaintext URL that embeds credentials.
+	target := strings.Replace(final.URL, "http://", "http://"+secretUser+":"+secretPassword+"@", 1)
+	entry := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// NOSONAR - test-controlled redirect destination, not user input.
+		http.Redirect(w, r, target+"/test-pkg", http.StatusFound)
+	}))
+	defer entry.Close()
+
+	f := NewNPMFetcher(WithNPMRegistry(entry.URL), WithNPMAuthToken(secretPassword))
+
+	version, err := f.resolveLatestVersion(context.Background(), "test-pkg")
+	require.NoError(t, err)
+	assert.Equal(t, "1.0.0", version)
+	assert.Empty(t, receivedAuth,
+		"a plaintext redirect target must not carry an Authorization header")
 }

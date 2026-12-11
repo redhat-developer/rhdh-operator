@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"path/filepath"
@@ -240,4 +241,34 @@ func TestBuildSecurity_ScopesTLSOverrides(t *testing.T) {
 		assert.Equal(t, fetcher.Security{}, ociSec)
 		assert.Equal(t, fetcher.Security{AppendCACert: true}, downloadSec)
 	})
+}
+
+func TestWarnIfInsecureWithoutSkipTLSVerify(t *testing.T) {
+	tests := []struct {
+		name          string
+		insecure      bool
+		skipTLSVerify bool
+		wantWarning   bool
+	}{
+		{name: "insecure alone warns", insecure: true, wantWarning: true},
+		{name: "insecure with skip verify is explicit", insecure: true, skipTLSVerify: true},
+		{name: "skip verify alone", skipTLSVerify: true},
+		{name: "neither"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var out bytes.Buffer
+			warnIfInsecureWithoutSkipTLSVerify(&out, tt.insecure, tt.skipTLSVerify)
+
+			if !tt.wantWarning {
+				assert.Empty(t, out.String())
+				return
+			}
+			// The warning has to name the variable that fixes it: the resulting
+			// x509 error mentions neither.
+			assert.Contains(t, out.String(), "SKIP_TLS_VERIFY")
+			assert.Contains(t, out.String(), "no longer skips TLS certificate verification")
+		})
+	}
 }

@@ -142,7 +142,7 @@ func isHTTPS(rawURL string) bool {
 	return err == nil && u.Scheme == schemeHTTPS
 }
 
-// checkTarballURL refuses a tarball URL weaker than the registry it came from.
+// checkTarballURL refuses a tarball URL weaker than the response that supplied it.
 //
 // The registry URL is a declared endpoint - the user chose it through NPM_REGISTRY or
 // the registry= line of a mounted .npmrc - so a plaintext one is their decision to make
@@ -150,14 +150,30 @@ func isHTTPS(rawURL string) bool {
 // and returns it in the metadata document. An HTTPS registry handing back an http://
 // tarball is the same silent downgrade as a 302 to plaintext, just delivered in JSON
 // rather than a Location header, and the redirect policy cannot see it.
-func (f *NPMFetcher) checkTarballURL(tarballURL string) error {
-	if isHTTPS(tarballURL) || !isHTTPS(f.registryURL) {
+//
+// metadataURL must be where the metadata actually arrived from, not what was configured.
+// A plaintext registry that upgrades to HTTPS with a 301 is an ordinary server setup,
+// and it leaves the two disagreeing: the declared URL still says http, while the
+// document in hand came over TLS. Comparing against the declared URL there would admit
+// exactly the http -> https -> http sequence checkRedirect refuses.
+func (f *NPMFetcher) checkTarballURL(tarballURL, metadataURL string) error {
+	if isHTTPS(tarballURL) || !isHTTPS(metadataURL) {
 		return nil
 	}
 	// Only scheme://host is reported: an npm tarball URL may be a presigned CDN link
 	// whose signature lives in the query string.
 	return fmt.Errorf("refusing to download over plaintext from %s: the HTTPS registry %s "+
-		"pointed the download at a non-HTTPS URL", safeURLString(tarballURL), safeURLString(f.registryURL))
+		"pointed the download at a non-HTTPS URL", safeURLString(tarballURL), safeURLString(metadataURL))
+}
+
+// responseURL is the URL a response was finally served from, after any redirects, so
+// that a policy decision is made against the connection that actually happened rather
+// than the one that was requested.
+func responseURL(resp *http.Response, fallback string) string {
+	if resp.Request == nil || resp.Request.URL == nil {
+		return fallback
+	}
+	return resp.Request.URL.String()
 }
 
 // authorize adds the registry credential, but never over a plaintext connection.
@@ -166,6 +182,11 @@ func (f *NPMFetcher) checkTarballURL(tarballURL string) error {
 // wire is not an obvious consequence of it. Dropping the header costs nothing for an
 // unauthenticated local registry and turns the authenticated case into a clean 401
 // rather than a leaked credential.
+//
+// This is the first of two layers. plaintextAuthGuard in the client's RoundTripper
+// catches what this cannot: net/http fills an empty Authorization header from URL
+// userinfo, so simply withholding the token here would hand a password embedded in the
+// registry URL straight to the same plaintext request.
 func (f *NPMFetcher) authorize(req *http.Request, rawURL string) {
 	if f.authToken == "" {
 		return
@@ -193,10 +214,6 @@ func (f *NPMFetcher) FetchWithIntegrity(ctx context.Context, pkg string, destDir
 	// Get version-specific metadata from registry (includes integrity)
 	tarballURL, registryIntegrity, err := f.getVersionMetadata(ctx, name, version)
 	if err != nil {
-		return err
-	}
-
-	if err := f.checkTarballURL(tarballURL); err != nil {
 		return err
 	}
 
@@ -325,6 +342,12 @@ func (f *NPMFetcher) getVersionMetadata(ctx context.Context,
 
 	if versionMeta.Dist.Tarball == "" {
 		return "", "", fmt.Errorf("no tarball URL found for %s@%s", name, version)
+	}
+
+	// Checked here rather than at the call site: this is the only place that knows both
+	// the tarball URL and the connection it was handed over.
+	if err := f.checkTarballURL(versionMeta.Dist.Tarball, responseURL(resp, versionURL)); err != nil {
+		return "", "", err
 	}
 
 	return versionMeta.Dist.Tarball, versionMeta.Dist.Integrity, nil

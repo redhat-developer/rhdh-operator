@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -44,6 +45,27 @@ const (
 type Package struct {
 	URL       string
 	Integrity string
+}
+
+// warnIfInsecureWithoutSkipTLSVerify flags a configuration that changed meaning.
+//
+// INSECURE used to imply skipping certificate verification, and was documented as doing
+// exactly that, so it is what an operator would have reached for to use a registry with
+// a self-signed certificate. It now selects the plain HTTP protocol and nothing else.
+//
+// go-containerregistry still attempts HTTPS first even for an insecure registry
+// (transport.Ping appends "http" as a fallback rather than replacing "https"), so such a
+// registry now fails certificate verification, and falls back to plaintext only if it
+// also serves plain HTTP. Either outcome is surprising, and the resulting x509 error
+// gives no hint that SKIP_TLS_VERIFY is the missing piece - hence this warning.
+func warnIfInsecureWithoutSkipTLSVerify(w io.Writer, insecure, skipTLSVerify bool) {
+	if !insecure || skipTLSVerify {
+		return
+	}
+	_, _ = fmt.Fprintf(w, "Warning: %s=true no longer skips TLS certificate verification; "+
+		"it now only enables the plain HTTP protocol for OCI registries. If your registry "+
+		"serves HTTPS with an untrusted certificate, set %s=true as well, or supply its CA "+
+		"through %s.\n", InsecureEnvVar, SkipTLSVerifyEnvVar, CAFileEnvVar)
 }
 
 // buildSecurity maps the transport environment variables onto the two trust domains an
@@ -110,6 +132,8 @@ func main() {
 	npmRegistry := utils.StringEnvVar(NPMRegistryEnvVar, "")
 	npmAuthToken := utils.StringEnvVar(NPMAuthTokenEnvVar, "")
 	npmConfigFile := utils.StringEnvVar(NPMConfigEnvVar, "")
+
+	warnIfInsecureWithoutSkipTLSVerify(os.Stderr, insecure, skipTLSVerify)
 
 	// Handle signals
 	ctx, cancel := context.WithCancel(context.Background())

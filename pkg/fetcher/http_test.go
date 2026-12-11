@@ -568,6 +568,43 @@ func TestHTTPFetcher_RedirectErrorHidesCredentials(t *testing.T) {
 	assert.Contains(t, err.Error(), "redirected the transfer to plaintext")
 }
 
+// TestHTTPFetcher_MalformedRedirectHidesCredentials covers the one error net/http
+// assembles out of a raw header value rather than out of a parsed URL.
+//
+// The redirect policy cannot help here: net/http resolves the Location at the top of
+// its redirect loop, before CheckRedirect is consulted, so a target it cannot parse is
+// rejected without the policy ever seeing it. Redacting the *url.Error's URL field is
+// not enough either, because the header survives in the cause.
+//
+// This asserts on the whole returned error, which is also what pins the detection in
+// safeCause: it matches on net/http's wording, so a change to that wording has to fail
+// here rather than silently start printing the header again.
+func TestHTTPFetcher_MalformedRedirectHidesCredentials(t *testing.T) {
+	// A presigned CDN URL that arrived mangled: %zz is not a valid escape, so the path
+	// fails to parse while the signature still sits in the query.
+	malformed := "https://cdn.example.com/blob%zz.tar.gz?X-Amz-Signature=" + secretSignature
+
+	redirectServer := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Set directly rather than through http.Redirect, which would rewrite the value.
+		w.Header().Set("Location", malformed)
+		w.WriteHeader(http.StatusFound)
+	}))
+	defer redirectServer.Close()
+
+	source := strings.Replace(redirectServer.URL, "https://",
+		"https://"+secretUser+":"+secretPassword+"@", 1) + "/plugin.tar.gz"
+
+	f := NewHTTPFetcher()
+	trustTLS(t, f, redirectServer)
+
+	err := f.Fetch(context.Background(), source, t.TempDir())
+	assertNoSecrets(t, err)
+	assert.NotContains(t, err.Error(), "cdn.example.com",
+		"the whole header is dropped, not just its query string: %v", err)
+	assert.ErrorIs(t, err, ErrMalformedRedirect,
+		"callers keep a classification even though the text is generic")
+}
+
 // TestHTTPFetcher_TransportErrorHidesCredentials covers the other path into a
 // *url.Error: a connection that never completes still reports the full request URL.
 func TestHTTPFetcher_TransportErrorHidesCredentials(t *testing.T) {

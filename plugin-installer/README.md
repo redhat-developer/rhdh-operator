@@ -94,8 +94,8 @@ All configuration is via environment variables.
 | `INPUT_FILE` | `/input/packages.txt` | File containing plugin URLs (one per line) |
 | `OUTPUT_DIR` | `/dynamic-plugins-root` | Directory to install plugins |
 | `PARALLEL` | `4` | Number of parallel downloads |
-| `NPM_REGISTRY` | `https://registry.npmjs.org` | NPM registry URL. An `http://` value is honoured — it is a declared choice — but see `NPM_AUTH_TOKEN`. A tarball URL returned by an **HTTPS** registry must also be HTTPS, since that one is chosen by the registry rather than by you |
-| `NPM_AUTH_TOKEN` | | NPM authentication token. Never sent over a plaintext connection: with an `http://` registry the request is made without it, which usually surfaces as a `401` rather than a leaked credential |
+| `NPM_REGISTRY` | `https://registry.npmjs.org` | NPM registry URL. An `http://` value is honoured — it is a declared choice — but see `NPM_AUTH_TOKEN`. A tarball URL must be HTTPS whenever the metadata that supplied it arrived over HTTPS, since that one is chosen by the registry rather than by you. This tracks the actual connection: an `http://` registry that redirects to its HTTPS address counts as HTTPS from then on |
+| `NPM_AUTH_TOKEN` | | NPM authentication token. No credential is sent over a plaintext connection — neither this token nor a `user:pass@` embedded in the registry URL, which Go would otherwise turn into a `Basic` header. An `http://` registry is therefore reachable only unauthenticated; an authenticated one answers `401` instead of leaking the credential |
 | `NPM_CONFIG_USERCONFIG` | `~/.npmrc` | Path to .npmrc file |
 | `SKIP_INTEGRITY_CHECK` | `false` | Skip integrity verification |
 | `DOCKER_CONFIG` | | Path to docker config.json for OCI registry auth |
@@ -105,6 +105,15 @@ All configuration is via environment variables.
 | `PLUGIN_MODE` | `true` | Enable plugin mode: validate annotation and extract plugin subdirectory |
 | `CATALOG_INDEX_IMAGE` | | OCI image containing catalog-entities for Extensions UI |
 | `CATALOG_ENTITIES_EXTRACT_DIR` | `/tmp/extensions` | Directory for extracted catalog entities |
+
+> **Breaking change:** `INSECURE` used to skip TLS certificate verification as well. It
+> now only enables the plain HTTP protocol. Since an insecure registry is still contacted
+> over HTTPS first — plain HTTP is a fallback, not a replacement — a setup that relied on
+> the old behaviour either fails with an `x509` error (HTTPS-only registry) or quietly
+> falls back to plaintext and sends registry credentials in the clear (registry serving
+> both). Add `SKIP_TLS_VERIFY=true`, or supply the registry's CA through `CA_FILE`.
+> `plugin-fetch` logs a warning at startup when `INSECURE=true` and `SKIP_TLS_VERIFY` is
+> unset.
 
 ## Input File Format
 
