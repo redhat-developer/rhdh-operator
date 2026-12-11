@@ -114,9 +114,9 @@ Usage:
   $0 [OPTIONS]
 
 Options:
-  -v 1.y                              : Install from iib quay.io/rhdh/iib:1.y-\$OCP_VER-\$OCP_ARCH (eg., 1.4-v4.14-x86_64)
-  --latest                            : Install from iib quay.io/rhdh/iib:latest-\$OCP_VER-\$OCP_ARCH (eg., latest-v4.14-x86_64) [default]
-  --next                              : Install from iib quay.io/rhdh/iib:next-\$OCP_VER-\$OCP_ARCH (eg., next-v4.14-x86_64)
+  -v 1.y                              : Install from iib quay.io/rhdh/iib:1.y-\$OCP_VER (eg., 2.2-v4.21)
+  --latest                            : Install from iib quay.io/rhdh/iib:latest-\$OCP_VER (eg., latest-v4.21) [default]
+  --next                              : Install from iib quay.io/rhdh/iib:next-\$OCP_VER (eg., next-v4.21)
   --catalog-source                    : Install from specified catalog source, like brew.registry.redhat.io/rh-osbs/iib-pub-pending:v4.18
   --install-operator <NAME>           : Install operator named \$NAME after creating CatalogSource
   --install-plan-approval <STRATEGY>  : Specify the install plan strategy for the subscription (default: Automatic)
@@ -812,7 +812,9 @@ spec:
         args:
         - |
             while [ ! -f /workspace/context.tar.gz ]; do echo 'Waiting for the build context archive...'; sleep 2; done
-            /kaniko/executor --context=tar:///workspace/context.tar.gz --dockerfile=rhdh.Dockerfile --destination=$kanikoResult
+            /kaniko/executor --context=tar:///workspace/context.tar.gz --dockerfile=rhdh.Dockerfile --destination="\$1"
+        - kaniko-build
+        - "${kanikoResult}"
         #resources:
         #  requests:
         #    cpu: 250m
@@ -889,6 +891,16 @@ while [[ "$#" -gt 0 ]]; do
       IIB_STREAM="${1/--/}"
       ;;
     '-v')
+      if [[ $# -lt 2 ]]; then
+        errorf "-v requires a version like 1.y (e.g. 2.2)."
+        usage
+        exit 1
+      fi
+      if ! [[ "$2" =~ ^[0-9]+\.[0-9]+$ ]]; then
+        errorf "Unknown version used: $2. Must look like 1.y (e.g. 2.2)."
+        usage
+        exit 1
+      fi
       IIB_STREAM="${2}"
       OLM_CHANNEL="fast-${2}"
       shift 1
@@ -1000,7 +1012,6 @@ See https://olm.operatorframework.io/docs/getting-started/#installing-olm-in-you
 fi
 
 OCP_VER="v4.21"
-OCP_ARCH="x86_64"
 if [[ "${IS_OPENSHIFT}" = "true" ]]; then
   # log into your OCP cluster before running this or you'll get null values for OCP vars!
   ocpVerJson=$(invoke_cluster_cli version -o json)
@@ -1008,14 +1019,10 @@ if [[ "${IS_OPENSHIFT}" = "true" ]]; then
   if [[ $OCP_VER == "vnull" ]]; then # try releaseClientVersion = 4.16.14
     OCP_VER="v$(echo "$ocpVerJson" | jq -r '.releaseClientVersion' | sed -r -e "s#([0-9]+\.[0-9]+)\..+#\1#")"
   fi
-  OCP_ARCH="$(echo "$ocpVerJson" | jq -r '.serverVersion.platform' | sed -r -e "s#linux/##")"
-  if [[ $OCP_ARCH == "amd64" ]]; then
-    OCP_ARCH="x86_64"
-  fi
 fi
 
-# if logged in, this should return something like latest-v4.22-x86_64
-IIB_TAG="${IIB_STREAM}-${OCP_VER}-${OCP_ARCH}"
+# Arch-less multi-arch IIB tag, e.g. latest-v4.21.
+IIB_TAG="${IIB_STREAM}-${OCP_VER}"
 
 if [[ $UPSTREAM_IIB_OVERRIDE ]]; then
   UPSTREAM_IIB="$UPSTREAM_IIB_OVERRIDE"
