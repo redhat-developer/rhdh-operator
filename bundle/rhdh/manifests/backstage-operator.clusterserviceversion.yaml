@@ -29,7 +29,7 @@ metadata:
     categories: Developer Tools
     certified: "true"
     containerImage: registry.redhat.io/rhdh/rhdh-rhel9-operator:1.10
-    createdAt: "2026-12-03T10:13:40Z"
+    createdAt: "2026-12-15T14:53:26Z"
     description: Red Hat Developer Hub is a Red Hat supported version of Backstage.
       It comes with pre-built plug-ins and configuration settings, supports use of
       an external database, and can help streamline the process of setting up a self-managed
@@ -195,7 +195,6 @@ spec:
           - route.openshift.io
           resources:
           - routes
-          - routes/custom-host
           verbs:
           - create
           - delete
@@ -204,6 +203,12 @@ spec:
           - patch
           - update
           - watch
+        - apiGroups:
+          - route.openshift.io
+          resources:
+          - routes/custom-host
+          verbs:
+          - create
         - apiGroups:
           - sonataflow.org
           resources:
