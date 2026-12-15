@@ -57,7 +57,11 @@ type BackstageReconciler struct {
 // +kubebuilder:rbac:groups="",resources=pods;persistentvolumes,verbs=get;list;watch
 // +kubebuilder:rbac:groups="apps",resources=deployments;statefulsets,verbs=get;watch;create;update;list;delete;patch
 // +kubebuilder:rbac:groups="networking.k8s.io",resources=networkpolicies,verbs=get;watch;create;update;list;delete;patch
-// +kubebuilder:rbac:groups="route.openshift.io",resources=routes;routes/custom-host,verbs=get;watch;create;update;list;delete;patch
+// +kubebuilder:rbac:groups="route.openshift.io",resources=routes,verbs=get;watch;create;update;list;delete;patch
+// No "update" on routes/custom-host, deliberately: the router resolves a hostname
+// conflict by route age, so changing an existing Route's host lets an old Route
+// displace a newer incumbent - a hijack of a live third-party service.
+// +kubebuilder:rbac:groups="route.openshift.io",resources=routes/custom-host,verbs=create
 // +kubebuilder:rbac:groups="config.openshift.io",resources=ingresses,verbs=get;list;watch
 // +kubebuilder:rbac:groups="config.openshift.io",resources=apiservers,verbs=get;list;watch
 // +kubebuilder:rbac:groups=monitoring.coreos.com,resources=servicemonitors,verbs=get;list;watch;create;update;patch;delete
