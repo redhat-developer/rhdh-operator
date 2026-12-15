@@ -1452,11 +1452,25 @@ else
   GRPC_POD_CONFIG=""
   if [[ -n "${IIB_BUILD_ARCH}" ]]; then
     # The rebuilt IIB only runs on its build architecture, so keep the catalog pod off nodes of other architectures.
-    GRPC_POD_CONFIG="  grpcPodConfig:
-    nodeSelector:
+    grpc_node_selector="    nodeSelector:
       kubernetes.io/os: linux
       kubernetes.io/arch: ${IIB_BUILD_ARCH}
 "
+    # Setting grpcPodConfig at all makes the CatalogSource CRD default
+    # securityContextConfig to "legacy", and OLM then builds a catalog pod that
+    # PodSecurity "restricted" rejects before it is created (reported as a
+    # RegistryServerError). Pin the restricted profile when the catalog
+    # namespace enforces it; on namespaces without that label leave the field
+    # alone so the pre-existing legacy behavior is unchanged.
+    psa_enforce=""
+    psa_enforce="$(invoke_cluster_cli get namespace "${NAMESPACE_CATALOGSOURCE}" -o jsonpath='{.metadata.labels.pod-security\.kubernetes\.io/enforce}' 2>/dev/null || true)"
+    grpc_security_context=""
+    if [[ "${psa_enforce}" == "restricted" ]]; then
+      grpc_security_context="    securityContextConfig: restricted
+"
+    fi
+    GRPC_POD_CONFIG="  grpcPodConfig:
+${grpc_security_context}${grpc_node_selector}"
   else
     warnf "Could not determine the architecture of the rebuilt IIB; the catalog pod may fail to start on clusters with nodes of multiple architectures" >&2
   fi
