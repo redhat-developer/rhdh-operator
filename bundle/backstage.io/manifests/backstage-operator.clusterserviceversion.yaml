@@ -25,7 +25,7 @@ metadata:
           }
         }
       ]
-    createdAt: "2026-12-15T12:04:43Z"
+    createdAt: "2026-12-15T15:19:28Z"
     description: Backstage Operator
     operators.operatorframework.io/builder: operator-sdk-v1.42.2
     operators.operatorframework.io/project_layout: go.kubebuilder.io/v4

@@ -1,0 +1,95 @@
+name: Go Directive Policy
+
+# A release branch's `go` directive in go.mod is frozen at branch cut: it is the
+# branch's compatibility floor and selects the GODEBUG defaults compiled into the
+# binary. A base-image run raised it on release-2.1 from a stale copy of the
+# rhdh-base-images skill and auto-merge landed it (rhdh-must-gather#648), so the
+# branch protects itself here rather than trusting whichever automation ran.
+# `toolchain` is deliberately not checked: it follows the go-toolset image on
+# every branch.
+#
+# A security fix that cannot land without the raise is allowed by carrying the
+# kind/security label, which Renovate adds to vulnerability alerts. The raise
+# must keep the base branch's godebug default= pin unchanged when the base
+# carries one.
+#
+# pull_request_target runs this workflow from the default branch, never from the
+# pull request, so a pull request cannot weaken the check that judges it. There
+# is deliberately no actions/checkout: the job fetches the default branch and
+# the pull request head into private refs, reads the policy script from the
+# trusted default-branch ref, and reads go.mod from each side as data. Nothing
+# from the pull request is checked out or executed. Permissions stay read-only
+# and no secrets are used.
+#
+# No `paths` filter: the script receives the base branch and decides whether
+# this pull request is in scope, so the required check reports on every pull
+# request instead of staying pending when the filter does not match.
+
+on:
+  pull_request_target:
+    # `edited` fires when the base branch is retargeted (e.g. main ->
+    # release-2.1), so the check always judges the branch the pull request
+    # ends up targeting, not the one it was opened against.
+    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled, edited]
+
+concurrency:
+  group: go-directive-policy-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  go-directive:
+    name: Go Directive Policy
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Read the policy and both go.mod files from trusted refs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          WORK: ${{ runner.temp }}/go-directive
+        run: |
+          set -euo pipefail
+          mkdir -p "${WORK}"
+          cd "${WORK}"
+
+          # Read-only token for this fetch only. The refs land in private
+          # namespaces and are read with `git show`; the pull request's tree is
+          # never checked out.
+          git init -q .
+          git remote add origin "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git"
+          auth=$(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 -w0)
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${auth}" \
+            fetch --no-tags --depth=1 origin \
+              "+refs/heads/${DEFAULT_BRANCH}:refs/policy/trusted" \
+              "+refs/heads/${BASE_REF}:refs/policy/base" \
+              "+refs/pull/${PR_NUMBER}/head:refs/policy/head"
+
+          # The policy is the default branch's copy, not the pull request's.
+          git show "refs/policy/trusted:hack/check-go-directive-policy.sh" \
+            > "${WORK}/check-go-directive-policy.sh"
+
+          for side in base head; do
+            if git cat-file -e "refs/policy/${side}:go.mod" 2>/dev/null; then
+              git show "refs/policy/${side}:go.mod" > "${WORK}/${side}.mod"
+            else
+              # No Go module on that side, e.g. a branch before the module existed
+              : > "${WORK}/${side}.mod"
+            fi
+          done
+
+      - name: Check the go directive did not move
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          LABELS: ${{ join(github.event.pull_request.labels.*.name, ' ') }}
+          WORK: ${{ runner.temp }}/go-directive
+        run: |
+          bash "${WORK}/check-go-directive-policy.sh" \
+            --base-ref "${BASE_REF}" \
+            --base-go-mod "${WORK}/base.mod" \
+            --head-go-mod "${WORK}/head.mod" \
+            --labels "${LABELS}"

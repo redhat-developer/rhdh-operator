@@ -74,34 +74,34 @@ arches:
     name: findutils
     evr: 1:4.10.0-5.el10
     sourcerpm: findutils-4.10.0-5.el10.src.rpm
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/baseos/os/Packages/g/glibc-2.39-147.el10_3.aarch64.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/baseos/os/Packages/g/glibc-2.39-147.el10_3.2.aarch64.rpm
     repoid: ubi-10-for-aarch64-baseos-rpms
-    size: 1864726
-    checksum: sha256:0b6d821ec2c045813d949724f409a6d9fc24b3713b5cdde8ffb0c9752d4c5cc6
+    size: 1860966
+    checksum: sha256:6b35a2bec56ac30813b2997850d318bfe4cb00e429defdbf01f662a65a2261cb
     name: glibc
-    evr: 2.39-147.el10_3
-    sourcerpm: glibc-2.39-147.el10_3.src.rpm
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/baseos/os/Packages/g/glibc-common-2.39-147.el10_3.aarch64.rpm
+    evr: 2.39-147.el10_3.2
+    sourcerpm: glibc-2.39-147.el10_3.2.src.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/baseos/os/Packages/g/glibc-common-2.39-147.el10_3.2.aarch64.rpm
     repoid: ubi-10-for-aarch64-baseos-rpms
-    size: 321734
-    checksum: sha256:0bd64b8f4b5d3f4bae5487962822957e80cc99da058906208ff870b22446bf47
+    size: 318714
+    checksum: sha256:342856feaac2b3c2eefc16b825938860ee702798b6662e9e4553d016f177dcd8
     name: glibc-common
-    evr: 2.39-147.el10_3
-    sourcerpm: glibc-2.39-147.el10_3.src.rpm
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/baseos/os/Packages/g/glibc-gconv-extra-2.39-147.el10_3.aarch64.rpm
+    evr: 2.39-147.el10_3.2
+    sourcerpm: glibc-2.39-147.el10_3.2.src.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/baseos/os/Packages/g/glibc-gconv-extra-2.39-147.el10_3.2.aarch64.rpm
     repoid: ubi-10-for-aarch64-baseos-rpms
-    size: 1833374
-    checksum: sha256:3b4c1431045d8fa907c5dc702b42dc8d4bd5ced3921faca731ef7b19cfff2c8a
+    size: 1830060
+    checksum: sha256:e7dd18842670225be0286bbf18a91d2b5613dd5f16a6d08ba3a5579686333032
     name: glibc-gconv-extra
-    evr: 2.39-147.el10_3
-    sourcerpm: glibc-2.39-147.el10_3.src.rpm
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/baseos/os/Packages/g/glibc-minimal-langpack-2.39-147.el10_3.aarch64.rpm
+    evr: 2.39-147.el10_3.2
+    sourcerpm: glibc-2.39-147.el10_3.2.src.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/baseos/os/Packages/g/glibc-minimal-langpack-2.39-147.el10_3.2.aarch64.rpm
     repoid: ubi-10-for-aarch64-baseos-rpms
-    size: 32697
-    checksum: sha256:a4903b3e4cd01fe643e173a1dc8c3bc7271c74d8e31f6103864b7b8c3663edcd
+    size: 30041
+    checksum: sha256:044eb70bf4626d1177f3abbf956f0b0f40eaaec82eaf5e5a5998226ce4bb8550
     name: glibc-minimal-langpack
-    evr: 2.39-147.el10_3
-    sourcerpm: glibc-2.39-147.el10_3.src.rpm
+    evr: 2.39-147.el10_3.2
+    sourcerpm: glibc-2.39-147.el10_3.2.src.rpm
   - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/baseos/os/Packages/g/gmp-6.2.1-12.el10.aarch64.rpm
     repoid: ubi-10-for-aarch64-baseos-rpms
     size: 274278
@@ -200,13 +200,13 @@ arches:
     name: ncurses-libs
     evr: 6.4-15.20240127.el10_1
     sourcerpm: ncurses-6.4-15.20240127.el10_1.src.rpm
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/baseos/os/Packages/o/openssl-3.5.9-1.el10_3.aarch64.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/baseos/os/Packages/o/openssl-3.5.10-1.el10_3.aarch64.rpm
     repoid: ubi-10-for-aarch64-baseos-rpms
-    size: 1317503
-    checksum: sha256:690e8494e85b992c183fd25aba14429b4a846f6dc8794b7372fb2bdcd76dd6b5
+    size: 1319396
+    checksum: sha256:e20a57571073184484c497d86a37a019868a7d1b1c500b872ae4a5709b492f51
     name: openssl
-    evr: 1:3.5.9-1.el10_3
-    sourcerpm: openssl-3.5.9-1.el10_3.src.rpm
+    evr: 1:3.5.10-1.el10_3
+    sourcerpm: openssl-3.5.10-1.el10_3.src.rpm
   - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/baseos/os/Packages/o/openssl-fips-provider-3.0.7-11.el10_2.aarch64.rpm
     repoid: ubi-10-for-aarch64-baseos-rpms
     size: 14116
@@ -221,13 +221,13 @@ arches:
     name: openssl-fips-provider-so
     evr: 3.0.7-11.el10_2
     sourcerpm: openssl-fips-provider-3.0.7-11.el10_2.src.rpm
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/baseos/os/Packages/o/openssl-libs-3.5.9-1.el10_3.aarch64.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/baseos/os/Packages/o/openssl-libs-3.5.10-1.el10_3.aarch64.rpm
     repoid: ubi-10-for-aarch64-baseos-rpms
-    size: 2240328
-    checksum: sha256:1977b3cc3b2d3ec43539959eca8d111bc5807463309e4c14e1d79f1993caa66e
+    size: 2247027
+    checksum: sha256:a3179e0681b5081858cd405122e7f5cc13475aba1d25e4d8703fbb3ef7a62c81
     name: openssl-libs
-    evr: 1:3.5.9-1.el10_3
-    sourcerpm: openssl-3.5.9-1.el10_3.src.rpm
+    evr: 1:3.5.10-1.el10_3
+    sourcerpm: openssl-3.5.10-1.el10_3.src.rpm
   - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/baseos/os/Packages/p/p11-kit-0.26.4-1.el10_2.aarch64.rpm
     repoid: ubi-10-for-aarch64-baseos-rpms
     size: 558884
@@ -371,12 +371,12 @@ arches:
     checksum: sha256:245174acca5e854ce75e50d6af712616372ec72d406913eaca635d7d759cc1ad
     name: gcc
     evr: 14.4.1-5.el10_3
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/baseos/source/SRPMS/Packages/g/glibc-2.39-147.el10_3.src.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/baseos/source/SRPMS/Packages/g/glibc-2.39-147.el10_3.2.src.rpm
     repoid: ubi-10-for-aarch64-baseos-source-rpms
-    size: 21749809
-    checksum: sha256:797e8dfaf418fd809bc50b91a1cf3471941bbdb0f171fbb7019c9e9affd969eb
+    size: 21760665
+    checksum: sha256:40803750eb88f5d1f49561f58cbe1be40086ae08d87375ee05007ec398451497
     name: glibc
-    evr: 2.39-147.el10_3
+    evr: 2.39-147.el10_3.2
   - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/baseos/source/SRPMS/Packages/g/gmp-6.2.1-12.el10.src.rpm
     repoid: ubi-10-for-aarch64-baseos-source-rpms
     size: 2107182
@@ -437,12 +437,12 @@ arches:
     checksum: sha256:f31cd79c6f005f85f0fdbdac5025c1ccc2b2b9c88103fd8ca94fc523c8c4c6ec
     name: ncurses
     evr: 6.4-15.20240127.el10_1
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/baseos/source/SRPMS/Packages/o/openssl-3.5.9-1.el10_3.src.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/baseos/source/SRPMS/Packages/o/openssl-3.5.10-1.el10_3.src.rpm
     repoid: ubi-10-for-aarch64-baseos-source-rpms
-    size: 54111102
-    checksum: sha256:231aac48ecf66f5be2516aae08c808047f29e46494f2402a089cde9765bef421
+    size: 54261756
+    checksum: sha256:c7bc02ee3f4fe46cedcd8341870f08b085f16a1aa9d8b8b4d193d3596de7d7fd
     name: openssl
-    evr: 1:3.5.9-1.el10_3
+    evr: 1:3.5.10-1.el10_3
   - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/aarch64/baseos/source/SRPMS/Packages/o/openssl-fips-provider-3.0.7-11.el10_2.src.rpm
     repoid: ubi-10-for-aarch64-baseos-source-rpms
     size: 28691851
@@ -570,34 +570,34 @@ arches:
     name: findutils
     evr: 1:4.10.0-5.el10
     sourcerpm: findutils-4.10.0-5.el10.src.rpm
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/os/Packages/g/glibc-2.39-147.el10_3.x86_64.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/os/Packages/g/glibc-2.39-147.el10_3.2.x86_64.rpm
     repoid: ubi-10-for-x86_64-baseos-rpms
-    size: 2207810
-    checksum: sha256:0453508bba6e1fab7a86d8806b1f45fabb0f544cde1092d5e81114468f194fb7
+    size: 2204251
+    checksum: sha256:3faf50fee1022c2cf0d27b432b2f6ee504aad15aec1fc1fbca880516ab41734a
     name: glibc
-    evr: 2.39-147.el10_3
-    sourcerpm: glibc-2.39-147.el10_3.src.rpm
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/os/Packages/g/glibc-common-2.39-147.el10_3.x86_64.rpm
+    evr: 2.39-147.el10_3.2
+    sourcerpm: glibc-2.39-147.el10_3.2.src.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/os/Packages/g/glibc-common-2.39-147.el10_3.2.x86_64.rpm
     repoid: ubi-10-for-x86_64-baseos-rpms
-    size: 334808
-    checksum: sha256:5ada47a8f7f098bc8c27b01ac37ab2771b1efd3c6ff33a9020469a73bc97e0d9
+    size: 331745
+    checksum: sha256:8f1dfccfe49b15f03a346a18b99532831e84d796d3f6e7d7d9c90f94b94542b7
     name: glibc-common
-    evr: 2.39-147.el10_3
-    sourcerpm: glibc-2.39-147.el10_3.src.rpm
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/os/Packages/g/glibc-gconv-extra-2.39-147.el10_3.x86_64.rpm
+    evr: 2.39-147.el10_3.2
+    sourcerpm: glibc-2.39-147.el10_3.2.src.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/os/Packages/g/glibc-gconv-extra-2.39-147.el10_3.2.x86_64.rpm
     repoid: ubi-10-for-x86_64-baseos-rpms
-    size: 1750048
-    checksum: sha256:5657bc1e0200c6c2c21c936046b37d978fd233cbf03d43e53e5363e05d7f7ca5
+    size: 1748205
+    checksum: sha256:678df7916ccf68db90fefb64c7464661ec1064bd701de27feda67e3cfcd44b8e
     name: glibc-gconv-extra
-    evr: 2.39-147.el10_3
-    sourcerpm: glibc-2.39-147.el10_3.src.rpm
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/os/Packages/g/glibc-minimal-langpack-2.39-147.el10_3.x86_64.rpm
+    evr: 2.39-147.el10_3.2
+    sourcerpm: glibc-2.39-147.el10_3.2.src.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/os/Packages/g/glibc-minimal-langpack-2.39-147.el10_3.2.x86_64.rpm
     repoid: ubi-10-for-x86_64-baseos-rpms
-    size: 32733
-    checksum: sha256:a0e9da62ed7367abd26ff9cf1905fad1590efcf3dab3058f911197627763f9eb
+    size: 30073
+    checksum: sha256:c0f5aaf9039dff166ba9c2dad486552ecb989a4856d62ee9018f7bb4e729ecd9
     name: glibc-minimal-langpack
-    evr: 2.39-147.el10_3
-    sourcerpm: glibc-2.39-147.el10_3.src.rpm
+    evr: 2.39-147.el10_3.2
+    sourcerpm: glibc-2.39-147.el10_3.2.src.rpm
   - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/os/Packages/g/gmp-6.2.1-12.el10.x86_64.rpm
     repoid: ubi-10-for-x86_64-baseos-rpms
     size: 326101
@@ -696,13 +696,13 @@ arches:
     name: ncurses-libs
     evr: 6.4-15.20240127.el10_1
     sourcerpm: ncurses-6.4-15.20240127.el10_1.src.rpm
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/os/Packages/o/openssl-3.5.9-1.el10_3.x86_64.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/os/Packages/o/openssl-3.5.10-1.el10_3.x86_64.rpm
     repoid: ubi-10-for-x86_64-baseos-rpms
-    size: 1340049
-    checksum: sha256:6f8e0e6d780f4bdfbbbabeca48fc356d5a617eae3829117b61e966b66e6e7c1b
+    size: 1342612
+    checksum: sha256:f93289c07ec1d520a7664bd3f814e308f26d9d378582dabd04224c2f93cabf73
     name: openssl
-    evr: 1:3.5.9-1.el10_3
-    sourcerpm: openssl-3.5.9-1.el10_3.src.rpm
+    evr: 1:3.5.10-1.el10_3
+    sourcerpm: openssl-3.5.10-1.el10_3.src.rpm
   - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/os/Packages/o/openssl-fips-provider-3.0.7-11.el10_2.x86_64.rpm
     repoid: ubi-10-for-x86_64-baseos-rpms
     size: 14156
@@ -717,13 +717,13 @@ arches:
     name: openssl-fips-provider-so
     evr: 3.0.7-11.el10_2
     sourcerpm: openssl-fips-provider-3.0.7-11.el10_2.src.rpm
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/os/Packages/o/openssl-libs-3.5.9-1.el10_3.x86_64.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/os/Packages/o/openssl-libs-3.5.10-1.el10_3.x86_64.rpm
     repoid: ubi-10-for-x86_64-baseos-rpms
-    size: 2379104
-    checksum: sha256:9a741cf101cae42be8b1cb362228ea1bb5ba71bfcf42810603606c4258e3657f
+    size: 2386111
+    checksum: sha256:aab4e7b1fc236452b96d047cc04f9f5eace2521c9c53633fb54a26ccc9eb3897
     name: openssl-libs
-    evr: 1:3.5.9-1.el10_3
-    sourcerpm: openssl-3.5.9-1.el10_3.src.rpm
+    evr: 1:3.5.10-1.el10_3
+    sourcerpm: openssl-3.5.10-1.el10_3.src.rpm
   - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/os/Packages/p/p11-kit-0.26.4-1.el10_2.x86_64.rpm
     repoid: ubi-10-for-x86_64-baseos-rpms
     size: 583951
@@ -867,12 +867,12 @@ arches:
     checksum: sha256:245174acca5e854ce75e50d6af712616372ec72d406913eaca635d7d759cc1ad
     name: gcc
     evr: 14.4.1-5.el10_3
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/source/SRPMS/Packages/g/glibc-2.39-147.el10_3.src.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/source/SRPMS/Packages/g/glibc-2.39-147.el10_3.2.src.rpm
     repoid: ubi-10-for-x86_64-baseos-source-rpms
-    size: 21749809
-    checksum: sha256:797e8dfaf418fd809bc50b91a1cf3471941bbdb0f171fbb7019c9e9affd969eb
+    size: 21760665
+    checksum: sha256:40803750eb88f5d1f49561f58cbe1be40086ae08d87375ee05007ec398451497
     name: glibc
-    evr: 2.39-147.el10_3
+    evr: 2.39-147.el10_3.2
   - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/source/SRPMS/Packages/g/gmp-6.2.1-12.el10.src.rpm
     repoid: ubi-10-for-x86_64-baseos-source-rpms
     size: 2107182
@@ -933,12 +933,12 @@ arches:
     checksum: sha256:f31cd79c6f005f85f0fdbdac5025c1ccc2b2b9c88103fd8ca94fc523c8c4c6ec
     name: ncurses
     evr: 6.4-15.20240127.el10_1
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/source/SRPMS/Packages/o/openssl-3.5.9-1.el10_3.src.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/source/SRPMS/Packages/o/openssl-3.5.10-1.el10_3.src.rpm
     repoid: ubi-10-for-x86_64-baseos-source-rpms
-    size: 54111102
-    checksum: sha256:231aac48ecf66f5be2516aae08c808047f29e46494f2402a089cde9765bef421
+    size: 54261756
+    checksum: sha256:c7bc02ee3f4fe46cedcd8341870f08b085f16a1aa9d8b8b4d193d3596de7d7fd
     name: openssl
-    evr: 1:3.5.9-1.el10_3
+    evr: 1:3.5.10-1.el10_3
   - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/source/SRPMS/Packages/o/openssl-fips-provider-3.0.7-11.el10_2.src.rpm
     repoid: ubi-10-for-x86_64-baseos-source-rpms
     size: 28691851
