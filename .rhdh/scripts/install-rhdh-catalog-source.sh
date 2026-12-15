@@ -114,7 +114,7 @@ Usage:
   $0 [OPTIONS]
 
 Options:
-  -v 2.y (2.2+)                       : Install from iib quay.io/rhdh/iib:2.y-\$OCP_VER (eg., 2.2-v4.21)
+  -v X.Y (2.2+)                       : Install from iib quay.io/rhdh/iib:X.Y-\$OCP_VER (eg., 2.2-v4.21)
   --latest                            : Install from iib quay.io/rhdh/iib:latest-\$OCP_VER (eg., latest-v4.21) [default]
   --next                              : Install from iib quay.io/rhdh/iib:next-\$OCP_VER (eg., next-v4.21)
   --catalog-source                    : Install from specified catalog source, like brew.registry.redhat.io/rh-osbs/iib-pub-pending:v4.18
@@ -148,6 +148,25 @@ function detect_ocp_and_set_env_var() {
   if [[ "${IS_OPENSHIFT}" = "" ]]; then
     IS_OPENSHIFT=$(is_openshift && echo 'true' || echo 'false')
   fi
+}
+
+# True for X.Y versions from 2.2 on, the oldest stream published with arch-less IIB tags.
+function is_supported_version() {
+  set -euo pipefail
+
+  local version="$1"
+  local major
+  local minor
+
+  if ! [[ "${version}" =~ ^([0-9]+)\.([0-9]+)$ ]]; then
+    return 1
+  fi
+  major=$((10#${BASH_REMATCH[1]}))
+  minor=$((10#${BASH_REMATCH[2]}))
+  if ((major < 2 || (major == 2 && minor < 2))); then
+    return 1
+  fi
+  return 0
 }
 
 # Wrapper function to call kubectl or oc
@@ -923,7 +942,7 @@ while [[ "$#" -gt 0 ]]; do
         usage
         exit 1
       fi
-      if ! [[ "$2" =~ ^2\.([2-9]|[1-9][0-9]+)$ ]]; then
+      if ! is_supported_version "$2"; then
         errorf "Unknown version used: $2. Must be 2.2 or later (e.g. 2.2)."
         usage
         exit 1
