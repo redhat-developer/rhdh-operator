@@ -12,6 +12,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/utils/ptr"
+	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
@@ -394,4 +395,37 @@ func TestApplyConfigMap_EmptyPlugins(t *testing.T) {
 
 func TestConstants(t *testing.T) {
 	assert.Equal(t, "rhdh-default-config", DefaultConfigMapName)
+}
+
+// A DevHubPluginCatalog outside the operator namespace must not drive a reconcile.
+// Such a CR is tenant-creatable via OLM role aggregation, and processing reaches an
+// OCI fetch that uses an operator-namespace pull secret against a CR-supplied registry.
+func TestCatalogReconcile_IgnoresOutOfNamespaceRequest(t *testing.T) {
+	// This catalog lives in the operator namespace and fails fast once processed:
+	// its pull secret does not exist. That makes "did we process?" observable
+	// without any network access.
+	dhpc := &api.DevHubPluginCatalog{
+		ObjectMeta: metav1.ObjectMeta{Name: "operator-catalog", Namespace: "rhdh-operator"},
+		Spec: api.DevHubPluginCatalogSpec{
+			Source: api.CatalogSource{
+				Ref:        "oci://registry.example.com/rhdh/plugin-catalog:v1",
+				PullSecret: &corev1.LocalObjectReference{Name: "missing-secret"},
+			},
+		},
+	}
+	r := setupCatalogTestReconciler(dhpc)
+
+	res, err := r.Reconcile(context.TODO(), ctrl.Request{
+		NamespacedName: types.NamespacedName{Namespace: "tenant-ns", Name: "tenant-catalog"},
+	})
+	require.NoError(t, err, "a tenant-namespace trigger must be ignored, not processed")
+	assert.Equal(t, ctrl.Result{}, res)
+
+	// Non-vacuity: the identical reconcile from the operator namespace does reach
+	// processing, so the assertion above is about the namespace and nothing else.
+	_, err = r.Reconcile(context.TODO(), ctrl.Request{
+		NamespacedName: types.NamespacedName{Namespace: "rhdh-operator", Name: "operator-catalog"},
+	})
+	require.Error(t, err, "an operator-namespace trigger should reach catalog processing")
+	assert.Contains(t, err.Error(), "pull secret")
 }

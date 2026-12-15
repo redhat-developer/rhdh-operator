@@ -25,7 +25,7 @@ metadata:
           }
         }
       ]
-    createdAt: "2026-10-16T18:09:23Z"
+    createdAt: "2026-12-15T08:58:38Z"
     description: Backstage Operator
     operators.operatorframework.io/builder: operator-sdk-v1.42.2
     operators.operatorframework.io/project_layout: go.kubebuilder.io/v4
@@ -182,7 +182,6 @@ spec:
           - route.openshift.io
           resources:
           - routes
-          - routes/custom-host
           verbs:
           - create
           - delete
@@ -191,6 +190,12 @@ spec:
           - patch
           - update
           - watch
+        - apiGroups:
+          - route.openshift.io
+          resources:
+          - routes/custom-host
+          verbs:
+          - create
         - apiGroups:
           - authentication.k8s.io
           resources:
