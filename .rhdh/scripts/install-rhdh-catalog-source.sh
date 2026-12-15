@@ -114,7 +114,7 @@ Usage:
   $0 [OPTIONS]
 
 Options:
-  -v 2.y                              : Install from iib quay.io/rhdh/iib:2.y-\$OCP_VER (eg., 2.2-v4.21)
+  -v 2.y (2.2+)                       : Install from iib quay.io/rhdh/iib:2.y-\$OCP_VER (eg., 2.2-v4.21)
   --latest                            : Install from iib quay.io/rhdh/iib:latest-\$OCP_VER (eg., latest-v4.21) [default]
   --next                              : Install from iib quay.io/rhdh/iib:next-\$OCP_VER (eg., next-v4.21)
   --catalog-source                    : Install from specified catalog source, like brew.registry.redhat.io/rh-osbs/iib-pub-pending:v4.18
@@ -919,12 +919,12 @@ while [[ "$#" -gt 0 ]]; do
       ;;
     '-v')
       if [[ $# -lt 2 ]]; then
-        errorf "-v requires a version like 2.y (e.g. 2.2)."
+        errorf "-v requires a version like 2.2 (RHDH 2.2 or later)."
         usage
         exit 1
       fi
-      if ! [[ "$2" =~ ^[0-9]+\.[0-9]+$ ]]; then
-        errorf "Unknown version used: $2. Must look like 2.y (e.g. 2.2)."
+      if ! [[ "$2" =~ ^2\.([2-9]|[1-9][0-9]+)$ ]]; then
+        errorf "Unknown version used: $2. Must be 2.2 or later (e.g. 2.2)."
         usage
         exit 1
       fi
