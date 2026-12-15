@@ -150,7 +150,7 @@ function detect_ocp_and_set_env_var() {
   fi
 }
 
-# True for X.Y versions from 2.2 on, the oldest stream published with arch-less IIB tags.
+# RHDH 2.2 was the first release stream with IIB tags that omit the architecture suffix.
 function is_supported_version() {
   set -euo pipefail
 
@@ -169,7 +169,6 @@ function is_supported_version() {
   return 0
 }
 
-# Wrapper function to call kubectl or oc
 function invoke_cluster_cli() {
   set -euo pipefail
 
@@ -206,7 +205,6 @@ function resolve_olm_version() {
     RESOLVED_OLM_VERSION="v1"
     infof "Using OLM v1 (forced via --olm-version)"
   else
-    # auto-detect based on CRD presence, regardless of platform
     if detect_olm_v1; then
       RESOLVED_OLM_VERSION="v1"
       infof "Auto-detected OLM v1 (ClusterExtension CRD found)"
@@ -227,7 +225,6 @@ function cleanup() {
   wait 2>/dev/null || true
 }
 
-# On failure, print ClusterCatalog / ClusterExtension status so CI logs show why Serving/Installed never became True.
 function dump_olm_v1_diagnostics() {
   local catalog_name="${1:-}"
   local extension_name="${2:-}"
@@ -315,7 +312,6 @@ function prepare_olm_v1_secrets() {
     -o jsonpath='{.items[0].spec.template.spec.serviceAccountName}' 2>/dev/null || true)
   controller_sa="${controller_sa:-operator-controller-controller-manager}"
 
-  # Image project for the rebuilt IIB (created by ocp_install); ensure it exists before grants.
   if ! oc get namespace "${image_namespace}" &>/dev/null; then
     oc create namespace "${image_namespace}" >&2
   fi
@@ -548,17 +544,18 @@ function wait_for_ocp_registry() {
   return 1
 }
 
-# The IIB is rebuilt in the cluster from the opm base image, so the result is a single-arch image.
-# Record its architecture so the OLM v0 catalog pod can be scheduled on a matching node.
+# The in-cluster build produces a single-architecture IIB. Save its architecture
+# for the OLM v0 catalog pod's node selector.
 function record_iib_arch() {
   local arch="$1"
 
-  # An empty lookup or a template placeholder means the architecture is unknown.
   case "${arch}" in
     "" | "<no value>" | "null") return 0 ;;
+    *)
+      printf "%s" "${arch}" > "${TMPDIR}/iib-arch"
+      debugf "Rebuilt IIB architecture: ${arch}" >&2
+      ;;
   esac
-  printf "%s" "${arch}" > "${TMPDIR}/iib-arch"
-  debugf "Rebuilt IIB architecture: ${arch}" >&2
 }
 
 function ocp_install() {
@@ -578,7 +575,6 @@ function ocp_install() {
   render_iib >&2 &
   local render_pid=$!
 
-  # 1. Expose the internal cluster registry if not done already
   debugf "Exposing cluster registry..." >&2
   internal_registry_url="image-registry.openshift-image-registry.svc:5000"
   oc patch configs.imageregistry.operator.openshift.io/cluster --patch '{"spec":{"defaultRoute":true}}' --type=merge >&2
@@ -614,7 +610,6 @@ function ocp_install() {
     return 1
   fi
 
-  # 3. Regenerate the IIB image with the local changes to the render.yaml file and build and push it from within the cluster
   update_refs_in_iib_bundles "$internal_registry_url" "$my_registry" >&2
 
   debugf "Submitting in-cluster build request for the updated IIB..." >&2
@@ -720,7 +715,6 @@ spec:
             - name: auth-vol
               mountPath: "/auth"
               readOnly: true
-      # -----------------------------------------------------------------------
       volumes:
         - name: auth-vol
           secret:
@@ -769,7 +763,6 @@ EOF
   port_fwd_pid=$!
   debugf "Port-forwarding process: $port_fwd_pid" >&2
   sleep 7
-  # Check if the port-forward is running
   if ! kill -0 $port_fwd_pid &> /dev/null; then
       errorf "Port-forwarding to the cluster registry failed to start. Logs:" >&2
       cat "${registry_port_fwd_out}"
@@ -806,14 +799,12 @@ EOF
       --dry-run=client -o=yaml | \
       invoke_cluster_cli apply -f - >&2
 
-  # 3. Regenerate the IIB image with the local changes to the render.yaml file and build and push it from within the cluster
   update_refs_in_iib_bundles "$internal_registry_url" "localhost:$portFwdLocalPort" >&2
 
   local imageStreamWithTag="rhdh/iib:${IIB_TAG}"
   local result="${internal_registry_url}/${imageStreamWithTag}"
   local kanikoResult="${kaniko_internal_registry_url}/${imageStreamWithTag}"
 
-  # 4. Rebuild the IIB image in the cluster using Kaniko
   debugf "Rebuilding the IIB Image using Kaniko in the cluster..." >&2
   invoke_cluster_cli -n "${namespace}" create secret docker-registry kaniko-registry-secret \
       --docker-server="${kaniko_internal_registry_url}" \
@@ -851,13 +842,6 @@ spec:
             /kaniko/executor --context=tar:///workspace/context.tar.gz --dockerfile=rhdh.Dockerfile --destination="\$1"
         - kaniko-build
         - "${kanikoResult}"
-        #resources:
-        #  requests:
-        #    cpu: 250m
-        #    memory: 512Mi
-        #  limits:
-        #    cpu: 500m
-        #    memory: 1Gi
         volumeMounts:
         - name: build-context
           mountPath: /workspace
@@ -1011,7 +995,6 @@ while [[ "$#" -gt 0 ]]; do
   shift 1
 done
 
-# minimum requirements
 if ! command -v jq &> /dev/null; then
   errorf "Please install jq 1.2+ from an RPM or https://pypi.org/project/jq/"
   exit 1
@@ -1035,7 +1018,6 @@ if [[ "${IS_OPENSHIFT}" = "true" ]]; then
     errorf "Please install oc 4.10+ from an RPM or https://mirror.openshift.com/pub/openshift-v4/clients/ocp/"
     exit 1
   fi
-  # Check we're logged into a cluster
   if ! oc whoami &> /dev/null; then
     errorf "Not logged into an OpenShift cluster"
     exit 1
@@ -1046,7 +1028,6 @@ else
     exit 1
   fi
   debugf "Falling back to a standard K8s cluster"
-  # Check that OLM is installed (v0 or v1)
   if ! invoke_cluster_cli get crd catalogsources.operators.coreos.com &> /dev/null && \
      ! invoke_cluster_cli get crd clusterextensions.olm.operatorframework.io &> /dev/null; then
     errorf "
@@ -1059,7 +1040,6 @@ fi
 
 OCP_VER="v4.21"
 if [[ "${IS_OPENSHIFT}" = "true" ]]; then
-  # log into your OCP cluster before running this or you'll get null values for OCP vars!
   ocpVerJson=$(invoke_cluster_cli version -o json)
   OCP_VER="v$(echo "$ocpVerJson" | jq -r '.openshiftVersion' | sed -r -e "s#([0-9]+\.[0-9]+)\..+#\1#")"
   if [[ $OCP_VER == "vnull" ]]; then # try releaseClientVersion = 4.16.14
@@ -1067,7 +1047,6 @@ if [[ "${IS_OPENSHIFT}" = "true" ]]; then
   fi
 fi
 
-# Arch-less multi-arch IIB tag, e.g. latest-v4.21.
 IIB_TAG="${IIB_STREAM}-${OCP_VER}"
 
 if [[ $UPSTREAM_IIB_OVERRIDE ]]; then
@@ -1076,7 +1055,6 @@ else
   UPSTREAM_IIB="quay.io/rhdh/iib:${IIB_TAG}"
 fi
 
-# skopeo writes inspect errors to stderr, so merge them into the captured output.
 UPSTREAM_IIB_INSPECT_OK="true"
 # shellcheck disable=SC2086
 if ! UPSTREAM_IIB_MANIFEST="$(skopeo inspect docker://${UPSTREAM_IIB} --raw 2>&1)"; then
@@ -1098,7 +1076,6 @@ fi
 
 resolve_olm_version
 
-# Add CatalogSource for the IIB
 IIB_NAME="${UPSTREAM_IIB##*:}"
 IIB_NAME="${IIB_NAME//_/-}"
 IIB_NAME="${IIB_NAME//./-}"
@@ -1160,7 +1137,6 @@ fi
 
 if [[ -n "$TO_INSTALL" ]] && [[ "${RESOLVED_OLM_VERSION}" == "v0" ]]; then
   # OLM allows a single OperatorGroup per namespace.
-  # Err out early if there are existing OperatorGroups in the Operator namespace.
   existing_ogs=$(invoke_cluster_cli get operatorgroup -n "${NAMESPACE_SUBSCRIPTION}" --no-headers -o custom-columns=":metadata.name" || true)
   filtered=$(echo "$existing_ogs" | grep -v "^${OPERATOR_GROUP_NAME}$" || true)
   debugf "filtered=$filtered"
@@ -1182,7 +1158,6 @@ export REGISTRY_AUTH_FILE="${TMPDIR}/.auth.json"
 newIIBImage=${IIB_IMAGE}
 
 if [[ "${IS_OPENSHIFT}" = "true" ]]; then
-  # Defaulting to the hosted control plane behavior which has more chances to work
   CONTROL_PLANE_TECH=$(oc get infrastructure cluster -o jsonpath='{.status.controlPlaneTopology}' || \
     (warnf 'Could not determine the cluster type => defaulting to the hosted control plane behavior' >&2 && echo 'External'))
   IS_HOSTED_CONTROL_PLANE="false"
@@ -1205,7 +1180,6 @@ if [[ "${IS_OPENSHIFT}" = "true" ]]; then
   fi
   newIIBImage=$(ocp_install)
 else
-  # K8s cluster with OLM installed
   infof "Detected a Kubernetes cluster"
   if ! command -v yq &> /dev/null; then
     errorf "Please install yq 4.44+. See https://github.com/mikefarah/yq/#install"
@@ -1224,7 +1198,6 @@ fi
 
 debugf "newIIBImage=${newIIBImage}"
 
-# The rebuilt IIB is single-arch; used to pin the OLM v0 catalog pod to a matching node.
 IIB_BUILD_ARCH=""
 if [[ -s "${TMPDIR}/iib-arch" ]]; then
   IIB_BUILD_ARCH="$(cat "${TMPDIR}/iib-arch")"
@@ -1282,7 +1255,6 @@ if [[ "${RESOLVED_OLM_VERSION}" == "v1" ]]; then
     exit 1
   fi
 
-  # Detect operator-controller namespace
   NAMESPACE_OLM_CONTROLLER=$(invoke_cluster_cli get deployment -A -l 'app.kubernetes.io/name=operator-controller' \
     -o jsonpath='{.items[0].metadata.namespace}' 2>/dev/null || true)
   if [[ -z "${NAMESPACE_OLM_CONTROLLER}" ]]; then
@@ -1338,13 +1310,11 @@ spec:
     exit 0
   fi
 
-  # Create namespace if needed
   if ! invoke_cluster_cli get namespace "$NAMESPACE_SUBSCRIPTION" > /dev/null 2>&1; then
     debugf "Namespace $NAMESPACE_SUBSCRIPTION does not exist; creating it"
     invoke_cluster_cli create namespace "$NAMESPACE_SUBSCRIPTION"
   fi
 
-  # ServiceAccount for ClusterExtension installer
   SA_NAME="${OPERATOR_NAME_TO_INSTALL}-installer"
   echo "apiVersion: v1
 kind: ServiceAccount
@@ -1379,7 +1349,6 @@ subjects:
     fi
   fi
 
-  # Create ClusterExtension
   echo "apiVersion: olm.operatorframework.io/v1
 kind: ClusterExtension
 metadata:
@@ -1420,7 +1389,6 @@ spec:
     fi
   fi
 
-  # Post-install output
   CLUSTER_ROUTER_BASE=$(invoke_cluster_cli get ingress.config.openshift.io/cluster '-o=jsonpath={.spec.domain}' 2>/dev/null || true)
 
   echo "
@@ -1451,17 +1419,12 @@ else
 
   GRPC_POD_CONFIG=""
   if [[ -n "${IIB_BUILD_ARCH}" ]]; then
-    # The rebuilt IIB only runs on its build architecture, so keep the catalog pod off nodes of other architectures.
     grpc_node_selector="    nodeSelector:
       kubernetes.io/os: linux
       kubernetes.io/arch: ${IIB_BUILD_ARCH}
 "
-    # Setting grpcPodConfig at all makes the CatalogSource CRD default
-    # securityContextConfig to "legacy", and OLM then builds a catalog pod that
-    # PodSecurity "restricted" rejects before it is created (reported as a
-    # RegistryServerError). Pin the restricted profile when the catalog
-    # namespace enforces it; on namespaces without that label leave the field
-    # alone so the pre-existing legacy behavior is unchanged.
+    # Setting grpcPodConfig defaults securityContextConfig to legacy, which
+    # causes a RegistryServerError in namespaces enforcing restricted Pod Security.
     psa_enforce=""
     psa_enforce="$(invoke_cluster_cli get namespace "${NAMESPACE_CATALOGSOURCE}" -o jsonpath='{.metadata.labels.pod-security\.kubernetes\.io/enforce}' 2>/dev/null || true)"
     grpc_security_context=""
@@ -1530,17 +1493,14 @@ EOF
     exit 0
   fi
 
-  # Create project if necessary
   if ! invoke_cluster_cli get namespace "$NAMESPACE_SUBSCRIPTION" > /dev/null 2>&1; then
     debugf "Namespace $NAMESPACE_SUBSCRIPTION does not exist; creating it"
     invoke_cluster_cli create namespace "$NAMESPACE_SUBSCRIPTION"
   fi
 
-  # Create OperatorGroup to allow installing all-namespaces operators in $NAMESPACE_SUBSCRIPTION
   debugf "Creating OperatorGroup to allow all-namespaces operators to be installed"
   echo "${OPERATOR_GROUP_MANIFEST}" > "$TMPDIR"/OperatorGroup.yml && invoke_cluster_cli apply -f "$TMPDIR"/OperatorGroup.yml
 
-  # Create subscription for operator
   echo "${SUBSCRIPTION_MANIFEST}" > "$TMPDIR"/Subscription.yml && invoke_cluster_cli apply -f "$TMPDIR"/Subscription.yml
 
   if [[ "${IS_OPENSHIFT}" = "true" ]]; then
