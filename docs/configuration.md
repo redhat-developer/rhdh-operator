@@ -970,6 +970,8 @@ spec:
   
 Here, the user can specify some of the OpenShift Route specifications fields. The names of the Backstage `spec.application.route` fields correspond to the names of Route specification fields and follow the same default rules if not specified.
 
+**Changing `host` or `subdomain` after creation**: these fields can be set when the Route is first created, but the Operator cannot change them on an existing Route. Editing them on a deployed instance makes reconciliation fail with `you do not have permission to set the host field of the route`, which is reported in the Backstage CR status. This is intentional: on OpenShift a hostname conflict is resolved in favour of the **older** Route, so permitting updates would let an existing Route take over a hostname already serving another application. To change the hostname, delete the Route; the Operator recreates it from the updated CR.
+
 Also note that securing Routes with external certificates in TLS secrets (via the `spec.application.route.tls.externalCertificateSecretName` CR field) is a Technology Preview feature in OpenShift. It requires enabling the `RouteExternalCertificate` OpenShift Feature Gate and might not be functionally complete. See [Creating a route with externally managed certificate](https://docs.openshift.com/container-platform/4.16/networking/routes/secured-routes.html#nw-ingress-route-secret-load-external-cert_secured-routes) for more details.
 
 ### Deployment Configuration
