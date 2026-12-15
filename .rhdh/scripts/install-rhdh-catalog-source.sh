@@ -534,9 +534,10 @@ function wait_for_ocp_registry() {
 function record_iib_arch() {
   local arch="$1"
 
-  if [[ -z "${arch}" ]]; then
-    return 0
-  fi
+  # An empty lookup or a template placeholder means the architecture is unknown.
+  case "${arch}" in
+    "" | "<no value>" | "null") return 0 ;;
+  esac
   printf "%s" "${arch}" > "${TMPDIR}/iib-arch"
   debugf "Rebuilt IIB architecture: ${arch}" >&2
 }
@@ -887,7 +888,8 @@ EOF
   build_node="$(invoke_cluster_cli -n "${namespace}" get pod "${kanikoPod}" -o jsonpath='{.spec.nodeName}' 2>/dev/null || true)"
   build_arch=""
   if [[ -n "${build_node}" ]]; then
-    build_arch="$(invoke_cluster_cli get node "${build_node}" -o go-template='{{ index .metadata.labels "kubernetes.io/arch" }}' 2>/dev/null || true)"
+    # The with guard keeps a missing label from printing "<no value>".
+    build_arch="$(invoke_cluster_cli get node "${build_node}" -o go-template='{{with index .metadata.labels "kubernetes.io/arch"}}{{.}}{{end}}' 2>/dev/null || true)"
   fi
   record_iib_arch "${build_arch}"
 
