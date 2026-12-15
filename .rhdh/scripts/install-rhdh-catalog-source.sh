@@ -529,6 +529,18 @@ function wait_for_ocp_registry() {
   return 1
 }
 
+# The IIB is rebuilt in the cluster from the opm base image, so the result is a single-arch image.
+# Record its architecture so the OLM v0 catalog pod can be scheduled on a matching node.
+function record_iib_arch() {
+  local arch="$1"
+
+  if [[ -z "${arch}" ]]; then
+    return 0
+  fi
+  printf "%s" "${arch}" > "${TMPDIR}/iib-arch"
+  debugf "Rebuilt IIB architecture: ${arch}" >&2
+}
+
 function ocp_install() {
   # Clusters with an hosted control plane do not propagate ImageContentSourcePolicy/ImageDigestMirrorSet resources
   # to the underlying nodes, causing an issue mirroring internal images effectively.
@@ -593,6 +605,10 @@ function ocp_install() {
   run_cmd oc -n rhdh start-build iib --wait --follow --from-dir=rhdh
   local imageStreamWithTag="rhdh/iib:${IIB_TAG}"
   oc tag rhdh/iib:latest "${imageStreamWithTag}" >&2
+
+  local built_arch
+  built_arch="$(oc -n rhdh get istag "iib:${IIB_TAG}" -o jsonpath='{.image.dockerImageMetadata.Architecture}' 2>/dev/null || true)"
+  record_iib_arch "${built_arch}"
 
   local result="${internal_registry_url}/${imageStreamWithTag}"
   debugf "IIB built and pushed to internal cluster registry: $result..." >&2
@@ -866,6 +882,15 @@ EOF
     invoke_cluster_cli -n "${namespace}" logs "${kanikoPod}" >&2
     return 1
   fi
+
+  local build_node build_arch
+  build_node="$(invoke_cluster_cli -n "${namespace}" get pod "${kanikoPod}" -o jsonpath='{.spec.nodeName}' 2>/dev/null || true)"
+  build_arch=""
+  if [[ -n "${build_node}" ]]; then
+    build_arch="$(invoke_cluster_cli get node "${build_node}" -o go-template='{{ index .metadata.labels "kubernetes.io/arch" }}' 2>/dev/null || true)"
+  fi
+  record_iib_arch "${build_arch}"
+
   debugf "IIB built and pushed to internal cluster registry: $result..." >&2
   printf "%s" "${result}"
 }
@@ -1030,10 +1055,20 @@ else
   UPSTREAM_IIB="quay.io/rhdh/iib:${IIB_TAG}"
 fi
 
+# skopeo writes inspect errors to stderr, so merge them into the captured output.
+UPSTREAM_IIB_INSPECT_OK="true"
 # shellcheck disable=SC2086
-UPSTREAM_IIB_MANIFEST="$(skopeo inspect docker://${UPSTREAM_IIB} --raw || exit 2)"
-if [[ $UPSTREAM_IIB_MANIFEST == *"Error parsing image name "* ]] || [[ $UPSTREAM_IIB_MANIFEST == *"manifest unknown"* ]]; then
+if ! UPSTREAM_IIB_MANIFEST="$(skopeo inspect docker://${UPSTREAM_IIB} --raw 2>&1)"; then
+  UPSTREAM_IIB_INSPECT_OK="false"
+fi
+if [[ "${UPSTREAM_IIB_INSPECT_OK}" != "true" ]] || \
+  [[ $UPSTREAM_IIB_MANIFEST == *"Error parsing image name "* ]] || \
+  [[ $UPSTREAM_IIB_MANIFEST == *"manifest unknown"* ]]; then
   errorf "Problem with image $UPSTREAM_IIB: $UPSTREAM_IIB_MANIFEST"
+  if [[ -z "${UPSTREAM_IIB_OVERRIDE}" ]]; then
+    errorf "IIB images are published without an architecture suffix only for RHDH 2.2 and later, e.g. quay.io/rhdh/iib:2.2-${OCP_VER}."
+    errorf "For older releases, use the script from the matching release branch (release-x.y) or pass --catalog-source."
+  fi
   exit 3
 else
   infof "Using IIB from image $UPSTREAM_IIB"
@@ -1167,6 +1202,12 @@ else
 fi
 
 debugf "newIIBImage=${newIIBImage}"
+
+# The rebuilt IIB is single-arch; used to pin the OLM v0 catalog pod to a matching node.
+IIB_BUILD_ARCH=""
+if [[ -s "${TMPDIR}/iib-arch" ]]; then
+  IIB_BUILD_ARCH="$(cat "${TMPDIR}/iib-arch")"
+fi
 
 # RHIDP-6408: The `spec.name` field in the Subscription has to be `rhdh`, which is the name of the package in the Catalog Source.
 # If a CatalogSource is specified ($UPSTREAM_IIB_OVERRIDE), we may want to install a different operator.
@@ -1387,6 +1428,18 @@ else
   # Without this, if the tag is unchanged but the digest changed (rebuilt IIB), OLM reports "unchanged" and never re-indexes.
   invoke_cluster_cli delete catalogsource "${CATALOGSOURCE_NAME}" -n "${NAMESPACE_CATALOGSOURCE}" --ignore-not-found
 
+  GRPC_POD_CONFIG=""
+  if [[ -n "${IIB_BUILD_ARCH}" ]]; then
+    # The rebuilt IIB only runs on its build architecture, so keep the catalog pod off nodes of other architectures.
+    GRPC_POD_CONFIG="  grpcPodConfig:
+    nodeSelector:
+      kubernetes.io/os: linux
+      kubernetes.io/arch: ${IIB_BUILD_ARCH}
+"
+  else
+    warnf "Could not determine the architecture of the rebuilt IIB; the catalog pod may fail to start on clusters with nodes of multiple architectures" >&2
+  fi
+
   echo "apiVersion: operators.coreos.com/v1alpha1
 kind: CatalogSource
 metadata:
@@ -1395,7 +1448,7 @@ metadata:
 spec:
   sourceType: grpc
   image: ${newIIBImage}
-  secrets:
+${GRPC_POD_CONFIG}  secrets:
   - internal-reg-auth-for-rhdh
   - internal-reg-ext-auth-for-rhdh
   publisher: ${DISPLAY_NAME_SUFFIX}
