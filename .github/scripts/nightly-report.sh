@@ -88,13 +88,16 @@ while IFS= read -r wf; do
 
   # -------------------------------------------------------------------------
   # 3. Consecutive-failure streak
-  #    newest first; in-progress runs skipped; streak ends at the first
-  #    completed run that is NOT red; `since` = created_at of the OLDEST red
-  #    run in the streak. Red = failure | timed_out | startup_failure.
+  #    newest first; in-progress and cancelled runs skipped; 
+  #    streak ends at the first completed run that is NOT red;
+  #    `since` = created_at of the OLDEST red run in the streak.
+  #    Red = failure | timed_out | startup_failure.
   # -------------------------------------------------------------------------
   read -r streak since <<<"$(jq -r '
     reduce .[] as $r ({n:0, since:null, stopped:false};
-      if .stopped or ($r.status != "completed") then .
+      if .stopped
+        or ($r.status != "completed")
+        or ($r.conclusion == "cancelled") then .
       elif ($r.conclusion == "failure"
             or $r.conclusion == "timed_out"
             or $r.conclusion == "startup_failure")
@@ -114,7 +117,9 @@ while IFS= read -r wf; do
   # 4. Pull jobs for the last HISTORY completed runs (newest first) so we can
   #    build a per-leg pass/fail trend.
   # -------------------------------------------------------------------------
-  hist_runs=$(jq --argjson n "$HISTORY" '[.[] | select(.status == "completed")][:$n]' <<<"$runs")
+  hist_runs=$(jq --argjson n "$HISTORY" \
+    '[.[] | select(.status == "completed" and .conclusion != "cancelled")][:$n]' \
+    <<<"$runs")
   latest=$(jq '.[0]' <<<"$hist_runs")
   run_no=$(jq -r '.run_number' <<<"$latest")
   run_url=$(jq -r '.html_url' <<<"$latest")
@@ -144,6 +149,7 @@ while IFS= read -r wf; do
     def ic:  if   . == "success" then "🟢"
              elif (. == "failure" or . == "timed_out" or . == "startup_failure") then "🔴"
              elif (. == null or . == "") then "⬜"
+             elif . == "cancelled" then "⬜"
              else "⚪" end;
     . as $rj
     | ($rj[0] // []) as $latest
