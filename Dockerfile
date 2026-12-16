@@ -3,7 +3,7 @@
 
 #@follow_tag(registry.redhat.io/rhel10/go-toolset:latest)
 # https://registry.access.redhat.com/ubi10/go-toolset
-FROM registry.access.redhat.com/ubi10/go-toolset:10.3-1796900342@sha256:f849d31b244fa3c304a8bc4f0b2138bb4894f442006d2bcc319bd7982fc358b4 AS builder
+FROM registry.access.redhat.com/ubi10/go-toolset:10.3-1797419614@sha256:ab0a52f864df65c9bb36b14ad80812b91f10ce0d220dadb547d97315912326d6 AS builder
 ARG TARGETOS
 ARG TARGETARCH
 # hadolint ignore=DL3002
