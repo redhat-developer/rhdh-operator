@@ -27,7 +27,8 @@ fi
 
 REPO_NAME="${REPO#*/}"    # rhdh-operator
 sections=$(mktemp)        # one Slack block JSON object per line
-trap 'rm -f "$sections"' EXIT
+workflows=$(mktemp)        # one workflow JSON object per line
+trap 'rm -f "$sections" "$workflows" || true' EXIT
 failing=0
 
 # POST with 3 attempts: one flake should not fail the whole report.
@@ -51,8 +52,17 @@ post_to_slack() {
 # 1. Discover every ACTIVE workflow in the repo.
 #    Any workflow with a `schedule` trigger that
 #    has actually run is in scope automatically.
+#    Capture to a file first so a failed gh api call aborts (no false-green).
 # ---------------------------------------------------------------------------
+if ! gh api --paginate "repos/$REPO/actions/workflows" \
+     --jq '.workflows[]? | select(.state == "active") | @json' \
+     >"$workflows"; then
+  echo "Error: failed to list workflows for $REPO" >&2
+  exit 1
+fi
+
 while IFS= read -r wf; do
+  [[ -n "$wf" ]] || continue
   wfid=$(jq -r '.id' <<<"$wf")
   wfpath=$(jq -r '.path' <<<"$wf")  # .github/workflows/nightly.yaml
   wfname=$(jq -r '.name' <<<"$wf")  # "Nightly Checks"
@@ -69,7 +79,10 @@ while IFS= read -r wf; do
   # 2. Keep only workflows that have schedule-triggered runs (= nightlies).
   #    More robust than parsing each workflow file for `on: schedule`.
   # -------------------------------------------------------------------------
-  runs_json=$(gh api "repos/$REPO/actions/workflows/$wfid/runs?event=schedule&per_page=$STREAK_CAP")
+  if ! runs_json=$(gh api "repos/$REPO/actions/workflows/$wfid/runs?event=schedule&per_page=$STREAK_CAP"); then
+    echo "Error: failed to list schedule runs for $wffile ($REPO)" >&2
+    exit 1
+  fi
   [[ "$(jq -r '.total_count' <<<"$runs_json")" -gt 0 ]] || continue
   runs=$(jq '[.workflow_runs[]] | sort_by(.run_number) | reverse' <<<"$runs_json")
 
@@ -168,8 +181,7 @@ while IFS= read -r wf; do
   failing=$((failing + 1))
   echo "Collected $wffile ($wfname): streak=$streak_disp"
 
-done < <(gh api --paginate "repos/$REPO/actions/workflows" \
-           --jq '.workflows[]? | select(.state == "active") | @json')
+done <"$workflows"
 
 # ---------------------------------------------------------------------------
 # 6. Post ONE aggregated digest for the repo (failures, or an all-green ping).
