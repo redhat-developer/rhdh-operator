@@ -1,0 +1,8 @@
+{
+    "ignoreWorkflows": [],
+    "workflows": {
+      "nightly.yaml": { "jira": "RHDHBUGS-4084" },
+      "nightly-upgrade-test.yaml": { "jira": "RHDHBUGS-4084" },
+      "nightly-postgresql-upgrade-test.yaml": { "jira": "" }
+    }
+}
