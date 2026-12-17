@@ -196,7 +196,7 @@ func TestApplyMirror(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := ApplyMirror(tt.ref, tt.mirrors)
+			result := ApplyMirror(tt.ref, tt.mirrors, false)
 			assert.Equal(t, tt.expected, result)
 		})
 	}
@@ -204,12 +204,12 @@ func TestApplyMirror(t *testing.T) {
 
 func TestApplyMirrorPerformance(t *testing.T) {
 	// Test that early return works correctly for nil mirrors
-	result := ApplyMirror("oci://quay.io/rhdh/plugin:1.0", nil)
+	result := ApplyMirror("oci://quay.io/rhdh/plugin:1.0", nil, false)
 	assert.Equal(t, "oci://quay.io/rhdh/plugin:1.0", result)
 
 	// Test that early return works for empty mirrors
 	emptyMirrors := &ImageDigestMirrors{ImageMirrors: []ImageDigestMirror{}}
-	result = ApplyMirror("oci://quay.io/rhdh/plugin:1.0", emptyMirrors)
+	result = ApplyMirror("oci://quay.io/rhdh/plugin:1.0", emptyMirrors, false)
 	assert.Equal(t, "oci://quay.io/rhdh/plugin:1.0", result)
 }
 
@@ -421,6 +421,84 @@ func TestIsOCIMatch(t *testing.T) {
 			result := isOCIMatch(tt.ref, tt.source)
 			assert.Equal(t, tt.expected, result,
 				"isOCIMatch(%q, %q) = %v, expected %v", tt.ref, tt.source, result, tt.expected)
+		})
+	}
+}
+
+// alwaysOCI is what keeps non-OCI plugin packages safe: the same value is rewritten
+// when the field can only be an image, and left alone when it could be an npm package.
+func TestApplyMirrorAlwaysOCIProtectsNonOCI(t *testing.T) {
+	mirrors := &ImageDigestMirrors{
+		ImageMirrors: []ImageDigestMirror{
+			{Source: "registry.npmjs.org", Mirrors: []string{"npm-mirror.example.com"}},
+		},
+	}
+	const ref = "registry.npmjs.org/some-package"
+
+	assert.Equal(t, ref, ApplyMirror(ref, mirrors, false),
+		"a package entry without oci:// may be an npm package and must not be rewritten")
+	assert.Equal(t, "npm-mirror.example.com/some-package", ApplyMirror(ref, mirrors, true),
+		"the same value is rewritten where the field can only ever be an OCI image")
+}
+
+// With alwaysOCI=true - fields that are always OCI, such as CATALOG_INDEX_IMAGE or
+// a DevHubPluginCatalog ref - both forms must mirror, and the result keeps the form it
+// was given in.
+func TestApplyMirrorAlwaysOCI(t *testing.T) {
+	mirrors := &ImageDigestMirrors{
+		ImageMirrors: []ImageDigestMirror{
+			{Source: "quay.io", Mirrors: []string{"mirror.example.com/quay"}},
+			{Source: "quay.io/rhdh", Mirrors: []string{"mirror.example.com/rhdh"}},
+		},
+	}
+
+	tests := []struct {
+		name     string
+		image    string
+		mirrors  *ImageDigestMirrors
+		expected string
+	}{
+		{
+			name:     "bare reference is mirrored and stays bare",
+			image:    "quay.io/rhdh/plugin-catalog-index:2.2",
+			mirrors:  mirrors,
+			expected: "mirror.example.com/rhdh/plugin-catalog-index:2.2",
+		},
+		{
+			name:     "oci:// reference keeps its prefix",
+			image:    "oci://quay.io/rhdh/plugin-catalog-index:2.2",
+			mirrors:  mirrors,
+			expected: "oci://mirror.example.com/rhdh/plugin-catalog-index:2.2",
+		},
+		{
+			name:     "digest reference",
+			image:    "quay.io/rhdh/plugin-catalog-index@sha256:abc123",
+			mirrors:  mirrors,
+			expected: "mirror.example.com/rhdh/plugin-catalog-index@sha256:abc123",
+		},
+		{
+			name:     "unmatched registry is unchanged",
+			image:    "ghcr.io/other/index:1.0",
+			mirrors:  mirrors,
+			expected: "ghcr.io/other/index:1.0",
+		},
+		{
+			name:     "no mirrors configured",
+			image:    "quay.io/rhdh/plugin-catalog-index:2.2",
+			mirrors:  nil,
+			expected: "quay.io/rhdh/plugin-catalog-index:2.2",
+		},
+		{
+			name:     "empty value",
+			image:    "",
+			mirrors:  mirrors,
+			expected: "",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.expected, ApplyMirror(tt.image, tt.mirrors, true))
 		})
 	}
 }
