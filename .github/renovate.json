@@ -114,6 +114,27 @@
       "pinDigests": false
     },
     {
+      "description": "Separate Hermeto patch updates into their own automerging PR so a broken Hermeto bump cannot block other docker updates",
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchPackageNames": [
+        "quay.io/konflux-ci/hermeto"
+      ],
+      "matchUpdateTypes": [
+        "patch"
+      ],
+      "groupName": "hermeto",
+      "groupSlug": "hermeto",
+      "additionalBranchPrefix": "hermeto ",
+      "matchBaseBranches": [
+        "main",
+        "/^release-1\\.(9|\\d{2,}).*/",
+        "/^release-([2-9]|\\d{2,})\\..*/"
+      ],
+      "automerge": true
+    },
+    {
       "description": "Do NOT generate PRs for major go dependency updates ",
       "enabled": false,
       "matchDatasources": [
@@ -201,10 +222,14 @@
     {
       "customType": "regex",
       "managerFilePatterns": [
-        "/^Makefile$/"
+        "/^Makefile$/",
+        "/^\\.github/actions/docker-build/action\\.ya?ml$/",
+        "/^scripts/local-hermeto-build\\.sh$/"
       ],
       "matchStrings": [
-        "# renovate: datasource=docker depName=(?<depName>\\S+)\\nHERMETO_IMAGE \\?= \\S+:(?<currentValue>\\S+)"
+        "# renovate: datasource=docker depName=(?<depName>\\S+)\\nHERMETO_IMAGE \\?= \\S+:(?<currentValue>\\S+)",
+        "# renovate: datasource=docker depName=(?<depName>\\S+)\\n\\s*echo \"HERMETO_IMAGE=\\S+:(?<currentValue>[^\"\\s]+)\"",
+        "# renovate: datasource=docker depName=(?<depName>\\S+)\\nreadonly HERMETO_IMAGE='\\S+:(?<currentValue>[^'\\s]+)'"
       ],
       "datasourceTemplate": "docker",
       "versioningTemplate": "docker"

@@ -91,7 +91,7 @@ var _ = When("create DevHubPluginCatalog", func() {
 
 		// Reconcile - this should fetch the catalog and patch the ConfigMap
 		_, err = reconciler.Reconcile(ctx, reconcile.Request{
-			NamespacedName: types.NamespacedName{Name: catalogName},
+			NamespacedName: types.NamespacedName{Name: catalogName, Namespace: ns},
 		})
 		Expect(err).ShouldNot(HaveOccurred())
 
