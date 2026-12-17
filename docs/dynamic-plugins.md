@@ -55,6 +55,8 @@ Plugin catalogs are defined using `DevHubPluginCatalog` resources in the operato
 
 **Default Catalog**: The operator automatically includes the default RHDH plugin catalog (`quay.io/rhdh/plugin-catalog-index:<version>`).
 
+**Other namespaces**: A `DevHubPluginCatalog` created outside the operator namespace is ignored - it is never fetched and no status is set on it.
+
 #### Basic Example
 
 ```yaml
