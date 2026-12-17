@@ -106,15 +106,6 @@ All configuration is via environment variables.
 | `CATALOG_INDEX_IMAGE` | | OCI image containing catalog-entities for Extensions UI |
 | `CATALOG_ENTITIES_EXTRACT_DIR` | `/tmp/extensions` | Directory for extracted catalog entities |
 
-> **Breaking change:** `INSECURE` used to skip TLS certificate verification as well. It
-> now only enables the plain HTTP protocol. Since an insecure registry is still contacted
-> over HTTPS first — plain HTTP is a fallback, not a replacement — a setup that relied on
-> the old behaviour either fails with an `x509` error (HTTPS-only registry) or quietly
-> falls back to plaintext and sends registry credentials in the clear (registry serving
-> both). Add `SKIP_TLS_VERIFY=true`, or supply the registry's CA through `CA_FILE`.
-> `plugin-fetch` logs a warning at startup when `INSECURE=true` and `SKIP_TLS_VERIFY` is
-> unset.
-
 ## Input File Format
 
 One plugin per line. Comments (`#`) and empty lines are ignored.

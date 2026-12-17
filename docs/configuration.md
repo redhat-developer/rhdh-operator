@@ -31,7 +31,6 @@ It is highly recommended to read the [Design](design.md) document to understand 
     - [Deployment Patching](#deployment-patching)
   - [Database Configuration](#database-configuration)
 
-
 ## Default Configuration
   
 The Default Configuration defines the structure of all Backstage instances within a cluster. It consists of a set of YAML manifests that define Kubernetes resources for a Backstage instance. This configuration is located in the `*-default-config` ConfigMap in the Backstage operator namespace (usually called **backstage-system** or **backstage-operator**) and mounted to the `/default-config` directory of the Backstage controller container.
@@ -651,7 +650,6 @@ Same as for ConfigMaps and Secrets, since **v1alpha4 (v0.8)** it is possible to 
 * \* (asterisk) as the first and only array element: the volume will be mounted to all the containers
 * explicit container names as the array elements
 
-
 For example, consider the following objects in the namespace:
 
 ```yaml
@@ -996,26 +994,7 @@ spec:
 | `DOCKER_CONFIG` | Path to directory containing docker config.json (or auth.json) |
 | `CA_FILE` | Path to CA certificate file for TLS verification. For OCI it replaces the trust roots, pinning to that CA; for HTTPS and NPM downloads it is added to the system roots |
 | `SKIP_TLS_VERIFY` | Set to `true` to skip TLS certificate verification for OCI registries only; the connection stays encrypted (not recommended for production) |
-| `INSECURE` | Set to `true` to enable the plain HTTP protocol for OCI registries only. Exposes registry credentials in plain text (development only). Does not skip certificate verification — for an OCI registry with an untrusted certificate, combine it with `SKIP_TLS_VERIFY` |
-
-> **Breaking change:** `INSECURE` previously also skipped TLS certificate verification.
-> It now selects the plain HTTP protocol and nothing else. If you set `INSECURE=true` in
-> order to reach an OCI registry whose certificate is not trusted, add
-> `SKIP_TLS_VERIFY=true`, or supply the registry's CA through `CA_FILE`.
->
-> The two settings were separated because skipping verification is a much larger
-> concession than allowing plain HTTP, and bundling them meant you could not have one
-> without the other. Note that an insecure registry is still contacted over HTTPS first —
-> plain HTTP is only a fallback — so after upgrading, a registry that relied on the old
-> behaviour fails in one of two ways:
->
-> - **Hard failure** if it serves HTTPS only: the fetch stops with an `x509` certificate
->   error, which does not mention either variable. The init container logs a warning at
->   startup when `INSECURE=true` and `SKIP_TLS_VERIFY` is unset, naming the fix.
-> - **Silent downgrade to plaintext** if it serves both HTTPS and plain HTTP: HTTPS fails
->   verification, the plain HTTP fallback succeeds, and the install completes with
->   registry credentials sent in the clear. Set `SKIP_TLS_VERIFY=true` or `CA_FILE`
->   explicitly to keep the connection encrypted.
+| `INSECURE` | Set to `true` to enable the plain HTTP protocol for OCI registries only. Exposes registry credentials in plain text (development only). Does not skip certificate verification, and is not needed to reach a registry with an untrusted certificate — use `CA_FILE` or `SKIP_TLS_VERIFY` for that |
 
 A plugin list often mixes sources: a private OCI registry alongside public HTTPS
 archives and npmjs.org. The transport settings are scoped accordingly, so that an
