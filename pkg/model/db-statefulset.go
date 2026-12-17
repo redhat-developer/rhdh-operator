@@ -114,6 +114,16 @@ func (b *DbStatefulSet) setMetaInfo(backstage api.Backstage, scheme *runtime.Sch
 		&b.statefulSet.Spec.Selector.MatchLabels, BackstageAppLabel, utils.BackstageDbAppLabelValue(backstage.Name),
 	)
 	setMetaInfo(b.statefulSet, backstage, scheme)
+
+	// OpenShift topology: show the PostgreSQL icon on this workload.
+	// Set on workload metadata (not pod template) because the OCP console reads
+	// deploymentsLabels = resource.metadata.labels for icon resolution.
+	// Default-if-absent: preserve a value already configured via rawRuntimeConfig overlay.
+	labels := b.statefulSet.GetLabels()
+	if _, ok := labels[utils.OpenShiftRuntimeLabel]; !ok {
+		labels[utils.OpenShiftRuntimeLabel] = "postgresql"
+		b.statefulSet.SetLabels(labels)
+	}
 }
 
 // returns DB container
