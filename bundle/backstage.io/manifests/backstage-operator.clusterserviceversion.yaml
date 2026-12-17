@@ -25,13 +25,13 @@ metadata:
           }
         }
       ]
-    createdAt: "2026-12-15T14:53:25Z"
+    createdAt: "2026-12-17T17:33:41Z"
     description: Backstage Operator
     operators.operatorframework.io/builder: operator-sdk-v1.37.0
     operators.operatorframework.io/project_layout: go.kubebuilder.io/v4
   labels:
     operatorframework.io/arch.amd64: supported
-  name: backstage-operator.v0.10.9
+  name: backstage-operator.v0.10.10
 spec:
   apiservicedefinitions: {}
   customresourcedefinitions:
@@ -221,7 +221,7 @@ spec:
                 - --leader-elect
                 command:
                 - /manager
-                image: quay.io/rhdh-community/operator:0.10.9
+                image: quay.io/rhdh-community/operator:0.10.10
                 livenessProbe:
                   httpGet:
                     path: /healthz
