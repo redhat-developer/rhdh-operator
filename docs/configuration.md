@@ -948,7 +948,8 @@ spec:
 |----------|-------------|
 | `DOCKER_CONFIG` | Path to directory containing docker config.json (or auth.json) |
 | `CA_FILE` | Path to CA certificate file for TLS verification |
-| `INSECURE` | Set to `true` to skip TLS verification (not recommended for production) |
+| `INSECURE` | Set to `true` to enable plaintext HTTP for OCI registries (WARNING: exposes credentials, never use in production) |
+| `SKIP_TLS_VERIFY` | Set to `true` to skip TLS certificate verification for HTTPS connections (not recommended for production) |
 
 #### Route
 
