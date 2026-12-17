@@ -109,7 +109,7 @@ func (b *AppConfig) addPluginsAppConfig(namespace string) error {
 	pluginsCM := &corev1.ConfigMap{
 		TypeMeta: metav1.TypeMeta{
 			APIVersion: corev1.SchemeGroupVersion.String(),
-			Kind:       "ConfigMap",
+			Kind:       ConfigMapObjectKind,
 		},
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      PluginsAppConfigName,

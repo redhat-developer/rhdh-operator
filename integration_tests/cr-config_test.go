@@ -379,8 +379,10 @@ backend:
     port: 7007`
 
 		// Create spec ConfigMaps for testing order
-		appConfigBefore := generateConfigMap(ctx, k8sClient, "app-config-before", ns, map[string]string{"before.yaml": "app:"}, nil, nil)
-		appConfigAfter := generateConfigMap(ctx, k8sClient, "app-config-after", ns, map[string]string{"after.yaml": "app:"}, nil, nil)
+		appConfigBefore := generateConfigMap(ctx, k8sClient, "app-config-before", ns,
+			map[string]string{"before.yaml": "app:"}, nil, nil)
+		appConfigAfter := generateConfigMap(ctx, k8sClient, "app-config-after", ns,
+			map[string]string{"after.yaml": "app:"}, nil, nil)
 
 		postSpec := model.InjectionOrderPostSpec
 		bs := api.BackstageSpec{
@@ -427,11 +429,12 @@ backend:
 			args := backstageContainer.Args
 			positions := make(map[string]int)
 			for i, arg := range args {
-				if arg == "/opt/app-root/src/before.yaml" {
+				switch arg {
+				case "/opt/app-root/src/before.yaml":
 					positions["before"] = i
-				} else if arg == "/opt/app-root/src/"+model.InlineAppConfigFile {
+				case "/opt/app-root/src/" + model.InlineAppConfigFile:
 					positions["inline"] = i
-				} else if arg == "/opt/app-root/src/after.yaml" {
+				case "/opt/app-root/src/after.yaml":
 					positions["after"] = i
 				}
 			}

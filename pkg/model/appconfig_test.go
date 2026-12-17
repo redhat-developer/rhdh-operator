@@ -326,13 +326,14 @@ func TestInlineAppConfigThreePhases(t *testing.T) {
 	// Find positions of each config file in args
 	positions := make(map[string]int)
 	for i, arg := range args {
-		if arg == "/my/path/conf.yaml" {
+		switch arg {
+		case "/my/path/conf.yaml":
 			positions["phase1-cm1"] = i
-		} else if arg == "/my/path/conf21.yaml" {
+		case "/my/path/conf21.yaml":
 			positions["phase1-cm2"] = i
-		} else if arg == "/opt/app-root/src/"+InlineAppConfigFile {
+		case "/opt/app-root/src/" + InlineAppConfigFile:
 			positions["phase2-inline"] = i
-		} else if arg == "/my/path/conf31.yaml" {
+		case "/my/path/conf31.yaml":
 			positions["phase3-postspec"] = i
 		}
 	}
