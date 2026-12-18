@@ -13,7 +13,7 @@
 # fixture and invocations match, but the runtime environments deliberately
 # do not:
 #
-#   Go (rhdh-helm-chart-init / plugin-installer image)
+#   Go (plugin-installer image, used by the Operator and the Helm chart)
 #     - plain HTTP fixture registry via INSECURE=true
 #     - read-only root filesystem; static binary; no shell, no skopeo, no npm
 #     - extracts ONLY layers[0] of the OCI artifact (matches the upstream

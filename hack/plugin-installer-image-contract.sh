@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# Image contract test for the plugin-installer image (also published as
-# rhdh-helm-chart-init for the Helm chart's install-dynamic-plugins init
-# container).
+# Image contract test for the plugin-installer image (the same image the
+# Helm chart uses for its install-dynamic-plugins init container).
 #
 # Verifies, using the exact command the Helm chart runs
 # (./install-dynamic-plugins.sh /dynamic-plugins-root with working directory

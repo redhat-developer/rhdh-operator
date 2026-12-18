@@ -52,9 +52,9 @@ COPY --from=certs /etc/pki /etc/pki
 # (./install-dynamic-plugins.sh /dynamic-plugins-root) invokes from the
 # /opt/app-root/src working directory — the same path that holds the
 # TypeScript installer shell script in the RHDH application image (ubi-micro
-# has no shell, so the script cannot be a shell wrapper). The image is
-# additionally published as `rhdh-helm-chart-init` for the Helm chart's
-# default init container.
+# has no shell, so the script cannot be a shell wrapper). This single image
+# is used both by the Operator and by the Helm chart's default init
+# container; there is no separate Helm init image.
 COPY --from=builder /opt/app-root/src/plugin-fetch /usr/local/bin/plugin-fetch
 COPY --from=builder /opt/app-root/src/install-dynamic-plugins /usr/local/bin/install-dynamic-plugins
 COPY --from=builder /opt/app-root/src/install-dynamic-plugins /opt/app-root/src/install-dynamic-plugins.sh

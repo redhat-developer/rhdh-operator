@@ -18,18 +18,19 @@ quay.io/rhdh-community/rhdh-plugin-installer:latest
 
 This is the reference the repository's publish pipeline uses today (`RELATED_IMAGE_plugin_installer` in the `Makefile` defaults to `:latest` and the `Plugin Installer CI` workflow pushes that default unmodified; `docs/dynamic-plugins.md` documents the same tag). The `:next` tag also exists on quay.io; neither tag's contents are guaranteed by this document — check the image config before relying on it.
 
-The image is based on Red Hat UBI 10 Micro (ubi-micro). Two binaries ship in it once this change merges and a new image is built and published from `main`: `plugin-fetch` (the default entrypoint) and `install-dynamic-plugins`, the Helm-facing Go CLI (reads `dynamic-plugins.yaml`, resolves references, merges plugin config). Until such an image is actually published, no published tag at `rhdh-community/rhdh-plugin-installer` or `rhdh-community/rhdh-helm-chart-init` may be assumed to carry the Go CLI.
+The image is based on Red Hat UBI 10 Micro (ubi-micro). Two binaries ship in it once this change merges and a new image is built and published from `main`: `plugin-fetch` (the default entrypoint) and `install-dynamic-plugins`, the Helm-facing Go CLI (reads `dynamic-plugins.yaml`, resolves references, merges plugin config). Until such an image is actually published, no published tag at `rhdh-community/rhdh-plugin-installer` may be assumed to carry the Go CLI.
 
-The same build is published under two names:
+One image is used by both consumers; there is no second build, push, or name:
 
-- `quay.io/rhdh-community/rhdh-plugin-installer` — consumed by the Operator (dynamic plugins processing re-images the `install-dynamic-plugins` init container to this image and uses its default `plugin-fetch` entrypoint).
-- `quay.io/rhdh-community/rhdh-helm-chart-init` — consumed by the Helm chart as the default image for its `install-dynamic-plugins` init container.
+- `quay.io/rhdh-community/rhdh-plugin-installer` — consumed by the Operator (dynamic plugins processing re-images the `install-dynamic-plugins` init container to this image and uses its default `plugin-fetch` entrypoint) **and** by the Helm chart as the default image for its `install-dynamic-plugins` init container.
 
-The Helm chart runs the unchanged command `./install-dynamic-plugins.sh /dynamic-plugins-root` with working directory `/opt/app-root/src`. In the `rhdh-helm-chart-init` image, `/opt/app-root/src/install-dynamic-plugins.sh` is the Go CLI binary itself (ubi-micro ships no shell, so the path cannot be a shell wrapper script), so the identical command and working directory that invoke the TypeScript installer in the RHDH application image invoke the Go installer here. The image sets `WORKDIR /opt/app-root/src`, `HOME=/opt/app-root/src` (so `~/.config/containers/auth.json` resolves to the registry auth file the chart mounts there) and runs as non-root user `1001`; it installs plugins into `/dynamic-plugins-root` and extracts catalog-index metadata to `/extensions`, matching the chart's volume mounts. It ships no shell — all binaries are static.
+The Helm chart runs the unchanged command `./install-dynamic-plugins.sh /dynamic-plugins-root` with working directory `/opt/app-root/src`. In the `rhdh-plugin-installer` image, `/opt/app-root/src/install-dynamic-plugins.sh` is the Go CLI binary itself (ubi-micro ships no shell, so the path cannot be a shell wrapper script), so the identical command and working directory that invoke the TypeScript installer in the RHDH application image invoke the Go installer here. The image sets `WORKDIR /opt/app-root/src`, `HOME=/opt/app-root/src` (so `~/.config/containers/auth.json` resolves to the registry auth file the chart mounts there) and runs as non-root user `1001`; it installs plugins into `/dynamic-plugins-root` and extracts catalog-index metadata to `/extensions`, matching the chart's volume mounts. It ships no shell — all binaries are static.
 
-> **Release prerequisite.** A Helm chart version whose default `dynamicPlugins.initContainer.image` references `quay.io/rhdh-community/rhdh-helm-chart-init` must not ship before a compatible image has actually been built and published under that name (see `make dp-helm-chart-init-buildx`). Until then, deployments using the default will fail image pulls; set `dynamicPlugins.initContainer.image` to the backend image (see the chart's values documentation) as a fallback.
+> **Release prerequisite.** A Helm chart version whose default `dynamicPlugins.initContainer.image` references `quay.io/rhdh-community/rhdh-plugin-installer:latest` must not ship before an image built from a commit containing the `install-dynamic-plugins` CLI has actually been built and published under that tag from `main` (`make dp-installer-buildx`, or the `Plugin Installer CI` workflow on push to `main`). Older builds of the image lack the CLI, so a successful image pull alone is not sufficient; a default deployment against such a build fails at container start (command not found). Until a compatible image is published, set `dynamicPlugins.initContainer.image` to `main` (see the chart's values documentation) to fall back to the backend image's TypeScript installer.
+>
+> **`:latest` caching caveat.** `:latest` is a mutable tag and the chart's init container inherits the backend's `image.pullPolicy` (default `IfNotPresent`). Nodes that already pulled an older `:latest` keep it until the next pod start with an updated reference; for that pod start, set `image.pullPolicy: Always` or pin `dynamicPlugins.initContainer.image` to a digest of the compatible build. The chart default is deliberately left as `IfNotPresent`-compatible — do not rely on `:latest` being re-pulled implicitly.
 
-**Local vs. published images.** During local development, images tagged `localhost/rhdh-plugin-installer:*` or `localhost/rhdh-helm-chart-init:*` are local-only artifacts; they are not pushed anywhere and are not interchangeable with published images. Local tags such as `localhost/rhdh-helm-chart-init:<unique-tag>` are useful for verifying the chart wiring on a workstation; they are not release pins and the chart default never references them.
+**Local vs. published images.** During local development, images tagged `localhost/rhdh-plugin-installer:*` are local-only artifacts; they are not pushed anywhere and are not interchangeable with published images. Local tags such as `localhost/rhdh-plugin-installer:<unique-tag>` are useful for verifying the chart wiring on a workstation; they are not release pins and the chart default never references them.
 
 **Downstream productization (not yet done).** The downstream product build (`gitlab-rhdh-downstream`, `distgit/containers/rhdh-hub`) currently strips plugin-installer references (see `build/ci/sync-midstream.sh`, "TODO RHIDP-16025 include plugin-installer when productized"), and no `distgit/containers/rhdh-plugin-installer` component exists yet. Downstream consumption is planned work, not a shipped capability; any statements about the RHDH product image containing the Go CLI describe the planned end state, not the current product.
 
@@ -43,15 +44,12 @@ Build and push multiplatform image using Docker buildx:
 # Run tests
 make dp-installer-test
 
-# Build and push multiplatform image
+# Build and push multiplatform image (used by both the Operator and the
+# Helm chart's init container)
 make dp-installer-buildx
-
-# Build and push the Helm chart init image (same Dockerfile, new name)
-make dp-helm-chart-init-buildx
 
 # Or build with custom image name
 make dp-installer-buildx RELATED_IMAGE_plugin_installer=myregistry/my-plugin-installer:v1
-make dp-helm-chart-init-buildx RELATED_IMAGE_helm_chart_init=myregistry/my-init:v1
 ```
 
 #### Hermetic Build (Local Konflux Simulation)
@@ -364,7 +362,7 @@ CONTAINER_TOOL=podman hack/plugin-installer-image-contract.sh plugin-installer:v
 `hack/parity-go-vs-typescript.sh [CONTAINER_TOOL=podman] <go-image> [ts-image]` installs the same single-layer OCI plugin fixture with the chart's unchanged command and working directory into each image — the same dynamic-plugins.yaml and the same mount targets — and compares the installed payload (byte-identical files) and `app-config.dynamic-plugins.yaml` (parsed structural YAML comparison via yq, key order irrelevant). It exists to make the Go↔TypeScript equivalence runs reproducible; it is intentionally not environment-identical between the two images and does not try to be — the script header enumerates the exact differences (Go: `INSECURE=true` for the plain-HTTP fixture registry, read-only rootfs, single-layer-only extraction, sorted YAML keys, leaves an unlocked lock file; TypeScript: requires `!plugin-path` refs and a mounted `registries.conf` drop-in for plain HTTP, multi-layer support, writes `dynamic-plugin-*.hash`, removes the lock file, insertion-ordered YAML keys). The two installers use separate FRESH output directories: this is not a reused-volume upgrade test and does not claim to be one; cluster deployment E2E is out of scope for the script. The check fails closed: missing, empty, unreadable, unparseable, or mismatching output fails the run (`PARITY CHECK FAILED`, exit 1) — it never skips a comparison silently. A passing run proves functional agreement on the common path only, not installer interchangeability in general. The TypeScript image must already exist locally (e.g., `quay.io/rhdh-community/rhdh:next`); the script never pulls or pushes; its fixture registry is a run-scoped, uniquely named/tagged container on a unique host port and is removed again (together with the fixture image it built) — pre-existing user containers and images are never touched.
 
 ```bash
-CONTAINER_TOOL=podman hack/parity-go-vs-typescript.sh localhost/rhdh-helm-chart-init:build-arm64-… quay.io/rhdh-community/rhdh:next
+CONTAINER_TOOL=podman hack/parity-go-vs-typescript.sh localhost/rhdh-plugin-installer:build-arm64-… quay.io/rhdh-community/rhdh:next
 ```
 
 ### Run Tests

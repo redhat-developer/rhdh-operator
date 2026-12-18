@@ -6,9 +6,16 @@ invocation. It shares its configuration semantics with the Operator
 (`pkg/dpconfig`) and its install loop with `cmd/plugin-fetch`
 (`pkg/installer`), so the Operator Go path and the Helm path resolve, merge
 and install identically. It requires no Kubernetes API access and no
-user-supplied `packages.txt`; the TypeScript installer remains available in
-the same image under `./install-dynamic-plugins-typescript.sh` for explicit
-selection via `dynamicPlugins.initContainer.commandOverride`.
+user-supplied `packages.txt`.
+
+The `plugin-installer` image ships exactly two binaries, both Go:
+`plugin-fetch` (its default entrypoint) and this CLI, placed at
+`/opt/app-root/src/install-dynamic-plugins.sh` — the path the chart's
+unchanged `./install-dynamic-plugins.sh /dynamic-plugins-root` command
+invokes. The image contains no shell and no TypeScript installer; the
+TypeScript path stays available only by running the init container from the
+RHDH application image instead (the chart's `dynamicPlugins.initContainer.image: main`
+fallback), never from this image.
 
 ## Inputs
 

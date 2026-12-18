@@ -101,7 +101,3 @@ jobs:
       - name: Build and push multiplatform image
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: make dp-installer-buildx
-
-      - name: Build and push multiplatform Helm chart init image (rhdh-helm-chart-init)
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        run: make dp-helm-chart-init-buildx

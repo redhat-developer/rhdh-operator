@@ -11,12 +11,10 @@ OLM_VERSION ?= auto
 
 # Enable operator dynamic plugins processing (default: true)
 OPERATOR_DP_PROCESSING ?= true
-# Install dynamic plugins image (required when OPERATOR_DP_PROCESSING=true)
+# Install dynamic plugins image (required when OPERATOR_DP_PROCESSING=true).
+# The Helm chart defaults to this same image for its install-dynamic-plugins
+# init container; there is no separate Helm init image build or name.
 RELATED_IMAGE_plugin_installer ?= quay.io/rhdh-community/rhdh-plugin-installer:latest
-# Helm chart init container image (same build as RELATED_IMAGE_plugin_installer,
-# published under a separate name). The Helm chart defaults to this image; it
-# must be published before a chart release that defaults to it ships.
-RELATED_IMAGE_helm_chart_init ?= quay.io/rhdh-community/rhdh-helm-chart-init:next
 PROFILE_SHORT := $(shell echo $(PROFILE) | cut -d. -f1)
 
 # VERSION defines the project version for the bundle.
@@ -303,10 +301,6 @@ image-push: ## Push container image with the manager.
 .PHONY: dp-installer-buildx
 dp-installer-buildx: ## Build and push multiplatform plugin installer image
 	$(CONTAINER_TOOL) buildx build --push --platform=$(MIN_PLATFORMS) -t $(RELATED_IMAGE_plugin_installer) --label $(LABEL) -f plugin-installer/Dockerfile .
-
-.PHONY: dp-helm-chart-init-buildx
-dp-helm-chart-init-buildx: ## Build and push multiplatform Helm chart init container image (rhdh-helm-chart-init)
-	$(CONTAINER_TOOL) buildx build --push --platform=$(MIN_PLATFORMS) -t $(RELATED_IMAGE_helm_chart_init) --label $(LABEL) -f plugin-installer/Dockerfile .
 
 .PHONY: dp-installer-test
 dp-installer-test: ## Run plugin installer tests (unit + integration)
