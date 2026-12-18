@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/redhat-developer/rhdh-operator/pkg/fetcher"
+	"github.com/redhat-developer/rhdh-operator/pkg/installer"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -194,7 +195,7 @@ func TestPluginName(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.url, func(t *testing.T) {
-			result := pluginName(tt.url)
+			result := installer.PluginName(tt.url)
 			assert.Equal(t, tt.expected, result)
 		})
 	}
