@@ -11,7 +11,9 @@ OLM_VERSION ?= auto
 
 # Enable operator dynamic plugins processing (default: true)
 OPERATOR_DP_PROCESSING ?= true
-# Install dynamic plugins image (required when OPERATOR_DP_PROCESSING=true)
+# Install dynamic plugins image (required when OPERATOR_DP_PROCESSING=true).
+# The Helm chart defaults to this same image for its install-dynamic-plugins
+# init container; there is no separate Helm init image build or name.
 RELATED_IMAGE_plugin_installer ?= quay.io/rhdh-community/rhdh-plugin-installer:latest
 PROFILE_SHORT := $(shell echo $(PROFILE) | cut -d. -f1)
 
@@ -304,6 +306,12 @@ dp-installer-buildx: ## Build and push multiplatform plugin installer image
 dp-installer-test: ## Run plugin installer tests (unit + integration)
 	go test ./pkg/fetcher/... -v
 	go test ./cmd/plugin-fetch/... -v
+	# Section 2 producer coverage: the Helm-facing CLI and its shared packages.
+	# These also run under the broader `make test`, but the plugin-installer
+	# image build path must fail fast on them.
+	go test ./cmd/install-dynamic-plugins/... -v
+	go test ./pkg/installer/... -v
+	go test ./pkg/dpconfig/... -v
 
 # PLATFORMS defines the target platforms for the manager image be built to provide support to multiple
 # architectures. (i.e. make docker-buildx IMG=myregistry/mypoperator:0.0.1). To use this option you need to:

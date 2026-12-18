@@ -1,18 +1,15 @@
 package main
 
 import (
-	"bufio"
 	"context"
 	"fmt"
 	"os"
 	"os/signal"
-	"path/filepath"
-	"strings"
-	"sync"
 	"syscall"
 	"time"
 
 	"github.com/redhat-developer/rhdh-operator/pkg/fetcher"
+	"github.com/redhat-developer/rhdh-operator/pkg/installer"
 	"github.com/redhat-developer/rhdh-operator/pkg/utils"
 )
 
@@ -40,12 +37,6 @@ const (
 	NPMConfigEnvVar          = "NPM_CONFIG_USERCONFIG" // Path to .npmrc file
 )
 
-// Package represents a plugin package with optional integrity hash
-type Package struct {
-	URL       string
-	Integrity string
-}
-
 func main() {
 	startTime := time.Now()
 
@@ -58,21 +49,8 @@ func main() {
 	skipTLSVerify := utils.BoolEnvVar(SkipTLSVerifyEnvVar, false)
 	pluginMode := utils.BoolEnvVar(PluginModeEnvVar, true)
 	parallel := utils.IntEnvVar(ParallelEnvVar, 4)
-	if parallel <= 0 {
-		parallel = 4 // normalize invalid values to default
-	}
-	lockFile := utils.StringEnvVar(LockFileEnvVar, filepath.Join(outputDir, "install-dynamic-plugins.lock"))
 	termLog := utils.StringEnvVar(TerminationLogEnvVar, "/dev/termination-log")
-
-	// Catalog index settings
-	catalogIndexImage := utils.StringEnvVar(CatalogIndexImageEnvVar, "")
-	catalogEntitiesDir := utils.StringEnvVar(CatalogEntitiesExtractDirEnvVar, "/tmp/extensions")
-
-	// NPM settings
-	skipIntegrityCheck := utils.BoolEnvVar(SkipIntegrityCheckEnvVar, false)
-	npmRegistry := utils.StringEnvVar(NPMRegistryEnvVar, "")
-	npmAuthToken := utils.StringEnvVar(NPMAuthTokenEnvVar, "")
-	npmConfigFile := utils.StringEnvVar(NPMConfigEnvVar, "")
+	lockFile := utils.StringEnvVar(LockFileEnvVar, installer.DefaultLockFile(outputDir))
 
 	// Handle signals
 	ctx, cancel := context.WithCancel(context.Background())
@@ -84,21 +62,24 @@ func main() {
 		cancel()
 	}()
 
-	// Ensure output directory exists (needed for lock file)
-	if err := os.MkdirAll(outputDir, 0755); err != nil {
-		fatal(termLog, startTime, "Failed to create output directory: %v", err)
-	}
-
-	// Acquire lock
-	lock := fetcher.NewFileLock(lockFile)
-	if err := lock.Acquire(5 * time.Minute); err != nil {
+	// Baseline behavior: create the output directory and acquire the lock
+	// before reading the package list, and hold the lock until the optional
+	// catalog metadata extraction is done.
+	release, err := installer.AcquireLock(outputDir, lockFile)
+	if err != nil {
 		fatal(termLog, startTime, "Failed to acquire lock: %v", err)
 	}
-	defer func() {
-		if err := lock.Release(); err != nil {
-			fmt.Fprintf(os.Stderr, "Warning: failed to release lock: %v\n", err)
-		}
-	}()
+	defer release()
+
+	// Catalog index settings
+	catalogIndexImage := utils.StringEnvVar(CatalogIndexImageEnvVar, "")
+	catalogEntitiesDir := utils.StringEnvVar(CatalogEntitiesExtractDirEnvVar, "/tmp/extensions")
+
+	// NPM settings
+	skipIntegrityCheck := utils.BoolEnvVar(SkipIntegrityCheckEnvVar, false)
+	npmRegistry := utils.StringEnvVar(NPMRegistryEnvVar, "")
+	npmAuthToken := utils.StringEnvVar(NPMAuthTokenEnvVar, "")
+	npmConfigFile := utils.StringEnvVar(NPMConfigEnvVar, "")
 
 	// Build base OCI options (shared by plugins and catalog index)
 	var baseOciOpts []fetcher.OCIOption
@@ -151,236 +132,26 @@ func main() {
 	)
 
 	// Read packages from input file
-	packages, err := readPackages(inputFile)
+	packages, err := installer.ReadPackages(inputFile)
 	if err != nil {
 		fatal(termLog, startTime, "Error reading input file: %v", err)
 	}
 
 	if len(packages) == 0 {
 		fmt.Println("No packages to install")
-	} else {
-		fmt.Printf("=== Downloading %d plugins to %s (%d parallel) ===\n\n", len(packages), outputDir, parallel)
-
-		// Process packages in parallel
-		if err := processParallel(ctx, f, packages, outputDir, parallel); err != nil {
-			fatal(termLog, startTime, "Error installing plugins: %v", err)
-		}
-
-		fmt.Printf("\n=== Plugins installed: %d ===\n", len(packages))
+	} else if err := installer.InstallPackages(ctx, f, packages, outputDir, parallel); err != nil {
+		fatal(termLog, startTime, "Error installing plugins: %v", err)
 	}
 
 	// Extract catalog entities for Extensions UI (optional)
 	if catalogIndexImage != "" {
 		fmt.Printf("\n=== Extracting catalog entities for Extensions UI from %s ===\n", catalogIndexImage)
-		if err := extractCatalogEntities(ctx, catalogIndexImage, catalogEntitiesDir, baseOciOpts); err != nil {
+		if err := installer.ExtractCatalogEntities(ctx, catalogIndexImage, catalogEntitiesDir, baseOciOpts); err != nil {
 			fmt.Fprintf(os.Stderr, "WARNING: Failed to extract catalog entities: %v\n", err)
 		}
 	}
 
 	fmt.Printf("\n=== Complete (elapsed: %ds) ===\n", int(time.Since(startTime).Seconds()))
-}
-
-// extractCatalogEntities extracts catalog-entities from an OCI image
-func extractCatalogEntities(ctx context.Context,
-	image, destDir string, ociOpts []fetcher.OCIOption) error {
-	// Create OCI fetcher without plugin validation (catalog index is not a plugin)
-	ociFetcher := fetcher.NewOCIFetcher(ociOpts...)
-
-	tmpDir, err := os.MkdirTemp("", "catalog-index-")
-	if err != nil {
-		return fmt.Errorf("failed to create temp dir: %w", err)
-	}
-	defer func() { _ = os.RemoveAll(tmpDir) }()
-
-	// Fetch and extract OCI image
-	if err := ociFetcher.Fetch(ctx, strings.TrimPrefix(image, "oci://"), tmpDir); err != nil {
-		return fmt.Errorf("failed to fetch catalog index: %w", err)
-	}
-
-	// Look for catalog-entities/extensions or catalog-entities
-	var entitiesSrc string
-	if info, err := os.Stat(filepath.Join(tmpDir, "catalog-entities", "extensions")); err == nil && info.IsDir() {
-		entitiesSrc = filepath.Join(tmpDir, "catalog-entities", "extensions")
-	} else if info, err := os.Stat(filepath.Join(tmpDir, "catalog-entities")); err == nil && info.IsDir() {
-		entitiesSrc = filepath.Join(tmpDir, "catalog-entities")
-	}
-
-	if entitiesSrc == "" {
-		return fmt.Errorf("no catalog-entities found in %s", image)
-	}
-
-	// Copy to destination
-	entitiesDest := filepath.Join(destDir, "catalog-entities")
-	if err := os.MkdirAll(destDir, 0755); err != nil {
-		return err
-	}
-	_ = os.RemoveAll(entitiesDest) // Remove old if exists
-
-	if err := fetcher.CopyDir(entitiesSrc, entitiesDest); err != nil {
-		return fmt.Errorf("failed to copy catalog entities: %w", err)
-	}
-
-	// Count YAML files
-	count := 0
-	_ = filepath.Walk(entitiesDest, func(path string, info os.FileInfo, err error) error {
-		if err == nil && !info.IsDir() && (strings.HasSuffix(path, ".yaml") || strings.HasSuffix(path, ".yml")) {
-			count++
-		}
-		return nil
-	})
-
-	fmt.Printf("Catalog entities extracted to %s (%d files)\n", entitiesDest, count)
-	return nil
-}
-
-func readPackages(path string) ([]Package, error) {
-	file, err := os.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = file.Close() }()
-
-	var packages []Package
-	scanner := bufio.NewScanner(file)
-	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
-		// Skip empty lines and comments
-		if line == "" || strings.HasPrefix(line, "#") {
-			continue
-		}
-		// Handle "url [integrity]" format
-		parts := strings.Fields(line)
-		pkg := Package{URL: parts[0]}
-		if len(parts) > 1 {
-			pkg.Integrity = parts[1]
-		}
-		packages = append(packages, pkg)
-	}
-	return packages, scanner.Err()
-}
-
-func processParallel(ctx context.Context, f *fetcher.Fetcher, packages []Package,
-	outputDir string, parallel int) error {
-	// Create a cancellable context to abort on first error
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-
-	sem := make(chan struct{}, parallel)
-	var wg sync.WaitGroup
-	var firstErr error
-	var errOnce sync.Once
-
-	for _, pkg := range packages {
-		select {
-		case <-ctx.Done():
-			wg.Wait() // Wait for in-flight downloads to finish
-			return firstErr
-		case sem <- struct{}{}:
-		}
-
-		wg.Add(1)
-		go func(pkg Package) {
-			defer wg.Done()
-			defer func() { <-sem }()
-
-			// Check if context was cancelled before starting
-			select {
-			case <-ctx.Done():
-				return
-			default:
-			}
-
-			name := pluginName(pkg.URL)
-			destDir := filepath.Join(outputDir, name)
-			tempDir := destDir + ".tmp"
-
-			// Skip if already exists (completed extraction)
-			if info, err := os.Stat(destDir); err == nil && info.IsDir() {
-				entries, _ := os.ReadDir(destDir)
-				if len(entries) > 0 {
-					fmt.Printf("[SKIP] %s (exists)\n", name)
-					return
-				}
-			}
-
-			// Clean up any leftover temp directory from previous failed run
-			_ = os.RemoveAll(tempDir)
-
-			fmt.Printf("[DOWN] %s\n", pkg.URL)
-
-			// Extract to temp directory
-			if err := f.FetchWithIntegrity(ctx, pkg.URL, tempDir, pkg.Integrity); err != nil {
-				// Clean up temp directory on failure
-				_ = os.RemoveAll(tempDir)
-				fmt.Fprintf(os.Stderr, "[FAIL] %s: %v\n", name, err)
-				errOnce.Do(func() {
-					firstErr = fmt.Errorf("%s: %w", name, err)
-					cancel() // Cancel context to abort remaining downloads
-				})
-				return
-			}
-
-			// Atomic rename to final destination
-			if err := os.Rename(tempDir, destDir); err != nil {
-				_ = os.RemoveAll(tempDir)
-				fmt.Fprintf(os.Stderr, "[FAIL] %s: rename failed: %v\n", name, err)
-				errOnce.Do(func() {
-					firstErr = fmt.Errorf("%s: rename failed: %w", name, err)
-					cancel() // Cancel context to abort remaining downloads
-				})
-				return
-			}
-			fmt.Printf("[DONE] %s\n", name)
-		}(pkg)
-	}
-
-	wg.Wait()
-	return firstErr
-}
-
-// pluginName extracts a directory name from various URL formats
-// Note: !pluginPath syntax is only valid for OCI URLs and is handled by the OCI fetcher
-func pluginName(url string) string {
-	// Remove scheme prefixes
-	url = strings.TrimPrefix(url, "oci://")
-	url = strings.TrimPrefix(url, "https://")
-	url = strings.TrimPrefix(url, "http://")
-	url = strings.TrimPrefix(url, "file://")
-	url = strings.TrimPrefix(url, "file:")
-	url = strings.TrimPrefix(url, "@npm:")
-
-	// Remove digest suffix (@sha256:...)
-	if idx := strings.Index(url, "@sha256:"); idx > 0 {
-		url = url[:idx]
-	}
-
-	// For npm packages like @backstage/plugin-foo@1.0.0
-	// Keep @backstage/plugin-foo, remove @1.0.0
-	if idx := strings.LastIndex(url, "@"); idx > 0 {
-		beforeAt := url[:idx]
-		if !strings.HasPrefix(beforeAt, "@") || strings.Contains(beforeAt[1:], "/") {
-			url = beforeAt
-		}
-	}
-
-	// Remove tag (colon after final slash only, to avoid matching registry port)
-	lastSlash := strings.LastIndex(url, "/")
-	if lastSlash >= 0 {
-		afterSlash := url[lastSlash+1:]
-		if colonIdx := strings.LastIndex(afterSlash, ":"); colonIdx > 0 {
-			url = url[:lastSlash+1+colonIdx]
-		}
-	}
-
-	// Get the last path component
-	name := filepath.Base(url)
-
-	// Clean up common suffixes
-	name = strings.TrimSuffix(name, ".tgz")
-	name = strings.TrimSuffix(name, ".tar.gz")
-	name = strings.TrimSuffix(name, ".tar")
-
-	return name
 }
 
 func writeTerminationLog(path, msg string) {

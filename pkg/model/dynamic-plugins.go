@@ -10,10 +10,10 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/klog/v2"
-	"k8s.io/utils/ptr"
 
 	"github.com/redhat-developer/rhdh-operator/api"
 	"github.com/redhat-developer/rhdh-operator/api/v1alpha5"
+	"github.com/redhat-developer/rhdh-operator/pkg/dpconfig"
 	"github.com/redhat-developer/rhdh-operator/pkg/utils"
 
 	corev1 "k8s.io/api/core/v1"
@@ -48,27 +48,12 @@ type DynamicPlugins struct {
 	enabledPluginsCM *corev1.ConfigMap
 }
 
-type DynaPluginsConfig struct {
-	// we do not really support Includes here, that's what is processed by the installation script
-	// in the dynamic-plugins container. Keeping it here for the sake of completeness
-	Includes []string     `yaml:"includes,omitempty"`
-	Plugins  []DynaPlugin `yaml:"plugins,omitempty"`
-}
-
-// DynaPlugin represents a dynamic plugin entry. Disabled is deprecated; nil
-// means the legacy key was not supplied in YAML.
-type DynaPlugin struct {
-	Package      string                 `yaml:"package,omitempty"`
-	Integrity    string                 `yaml:"integrity,omitempty"`
-	Enabled      *bool                  `yaml:"enabled,omitempty"`
-	Disabled     *bool                  `yaml:"disabled,omitempty"`
-	PluginConfig map[string]interface{} `yaml:"pluginConfig,omitempty"`
-	Dependencies []PluginDependency     `yaml:"dependencies,omitempty"`
-}
-
-type PluginDependency struct {
-	Ref string `yaml:"ref"`
-}
+// DynaPluginsConfig, DynaPlugin and PluginDependency are the shared dynamic
+// plugins configuration types; the resolution and merge rules live in
+// pkg/dpconfig so the Operator and the standalone CLI use the same semantics.
+type DynaPlugin = dpconfig.DynaPlugin
+type DynaPluginsConfig = dpconfig.DynaPluginsConfig
+type PluginDependency = dpconfig.PluginDependency
 
 func init() {
 	registerConfig(DynamicPluginsKey, DynamicPluginsFactory{}, false, mergeDynamicPlugins)
@@ -256,16 +241,6 @@ func (p *DynamicPlugins) setMetaInfo(backstage api.Backstage, scheme *runtime.Sc
 	}
 }
 
-// IsDisabled resolves the effective disabled state from the Enabled and
-// Disabled fields. Enabled takes precedence when both are set. When neither
-// is set the plugin is considered enabled (not disabled), preserving previous behaviour.
-func (p DynaPlugin) IsDisabled() bool {
-	if p.Enabled != nil {
-		return !*p.Enabled
-	}
-	return p.Disabled != nil && *p.Disabled
-}
-
 // Dependencies returns a list of plugin dependencies
 func (p *DynamicPlugins) Dependencies() ([]PluginDependency, error) {
 	// ps := p.dynaPlugins
@@ -375,115 +350,11 @@ func convertInlinePlugins(inlinePlugins []v1alpha5.DynamicPluginConfig) (string,
 	return string(data), nil
 }
 
+// MergePluginsData merges the base (default) dynamic plugins data with the
+// user overlay. When the Operator processes dynamic plugins itself
+// (OPERATOR_DP_PROCESSING=true) all references must resolve inline; otherwise
+// unresolved references are left for the installation script to resolve from
+// included files.
 func MergePluginsData(firstData, secondData string) (string, error) {
-
-	if firstData == "" {
-		return secondData, nil
-	}
-
-	if secondData == "" {
-		return firstData, nil
-	}
-
-	var firstPluginsConfig, secondPluginsConfig, mergedPluginsConfig DynaPluginsConfig
-
-	if err := yaml.Unmarshal([]byte(firstData), &firstPluginsConfig); err != nil {
-		return "", fmt.Errorf("failed to unmarshal first ConfigMap data: %w", err)
-	}
-
-	if err := yaml.Unmarshal([]byte(secondData), &secondPluginsConfig); err != nil {
-		return "", fmt.Errorf("failed to unmarshal second ConfigMap data: %w", err)
-	}
-
-	// Resolve references against inline OCI catalog entries before merging, even
-	// when the installation script handles plugin installation. References without
-	// a matching inline OCI package are left for the script to resolve from included files.
-	var (
-		resolvedPlugins []DynaPlugin
-		err             error
-	)
-	if IsOperatorDPProcessing() {
-		// Operator processing requires all references to resolve here.
-		resolvedPlugins, err = resolveReferences(secondPluginsConfig.Plugins, firstPluginsConfig.Plugins, false)
-	} else {
-		// The init container can resolve references from included files.
-		resolvedPlugins, err = resolveReferences(secondPluginsConfig.Plugins, firstPluginsConfig.Plugins, true)
-	}
-	if err != nil {
-		return "", err
-	}
-	secondPluginsConfig.Plugins = resolvedPlugins
-
-	// Merge Plugins by package field
-	pluginMap := make(map[string]DynaPlugin)
-	for _, plugin := range firstPluginsConfig.Plugins {
-		pluginMap[plugin.Package] = plugin
-	}
-	for _, plugin := range secondPluginsConfig.Plugins {
-
-		if existingPlugin, found := pluginMap[plugin.Package]; found {
-			if plugin.PluginConfig != nil {
-				existingPlugin.PluginConfig = plugin.PluginConfig
-			}
-			if plugin.Dependencies != nil {
-				if len(plugin.Dependencies) > 0 {
-					existingPlugin.Dependencies = plugin.Dependencies
-				} else {
-					// if dependencies is explicitly set to empty, clear it
-					existingPlugin.Dependencies = []PluginDependency{}
-				}
-			}
-			if plugin.Integrity != "" {
-				existingPlugin.Integrity = plugin.Integrity
-			}
-			if plugin.Enabled != nil {
-				existingPlugin.Enabled = plugin.Enabled
-				// Drop a deprecated key inherited from the base, but preserve
-				// one explicitly declared alongside enabled in the overlay.
-				existingPlugin.Disabled = plugin.Disabled
-			} else if plugin.Disabled != nil {
-				// Preserve an explicitly supplied disabled value, including false.
-				existingPlugin.Disabled = plugin.Disabled
-				existingPlugin.Enabled = nil
-			} else {
-				// User added this plugin to overlay without specifying enabled/disabled
-				// Default to enabled
-				existingPlugin.Enabled = ptr.To(true)
-				existingPlugin.Disabled = nil
-			}
-			pluginMap[plugin.Package] = existingPlugin
-		} else {
-			pluginMap[plugin.Package] = plugin
-		}
-	}
-	mergedPluginsConfig.Plugins = make([]DynaPlugin, 0, len(pluginMap))
-	for _, plugin := range pluginMap {
-		mergedPluginsConfig.Plugins = append(mergedPluginsConfig.Plugins, plugin)
-	}
-
-	if secondPluginsConfig.Includes != nil && len(secondPluginsConfig.Includes) == 0 {
-		// if includes is empty explicitly, clean it
-		mergedPluginsConfig.Includes = make([]string, 0)
-	} else {
-		// otherwise merge ensuring uniqueness
-		includeSet := make(map[string]struct{})
-		for _, include := range firstPluginsConfig.Includes {
-			includeSet[include] = struct{}{}
-		}
-		for _, include := range secondPluginsConfig.Includes {
-			includeSet[include] = struct{}{}
-		}
-		mergedPluginsConfig.Includes = make([]string, 0, len(includeSet))
-		for include := range includeSet {
-			mergedPluginsConfig.Includes = append(mergedPluginsConfig.Includes, include)
-		}
-	}
-
-	// Marshal the merged data back to YAML
-	mergedData, err := yaml.Marshal(mergedPluginsConfig)
-	if err != nil {
-		return "", fmt.Errorf("failed to marshal merged plugins config: %w", err)
-	}
-
-	return string(mergedData), nil
+	return dpconfig.MergePluginsData(firstData, secondData, !IsOperatorDPProcessing())
 }
