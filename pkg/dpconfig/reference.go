@@ -1,4 +1,4 @@
-package model
+package dpconfig
 
 import (
 	"errors"
@@ -18,7 +18,7 @@ var (
 	errPluginReferenceNonOCI   = errors.New("only OCI references are supported")
 )
 
-// resolveReferences resolves all reference types in plugin package URLs.
+// ResolveReferences resolves all reference types in plugin package URLs.
 //
 // Supported package URL formats:
 //
@@ -42,7 +42,7 @@ var (
 // When allowUnresolved is true, references without a matching inline OCI package
 // are left for the script to resolve from included files. Formats supported only
 // by the installation script are also left unchanged.
-func resolveReferences(plugins []DynaPlugin, basePlugins []DynaPlugin, allowUnresolved bool) ([]DynaPlugin, error) {
+func ResolveReferences(plugins []DynaPlugin, basePlugins []DynaPlugin, allowUnresolved bool) ([]DynaPlugin, error) {
 	resolved := make([]DynaPlugin, len(plugins))
 	copy(resolved, plugins)
 

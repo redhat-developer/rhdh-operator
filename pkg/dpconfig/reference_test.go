@@ -1,4 +1,4 @@
-package model
+package dpconfig
 
 import (
 	"testing"
@@ -157,7 +157,7 @@ func TestResolveReferences(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result, err := resolveReferences(tt.plugins, basePlugins, false)
+			result, err := ResolveReferences(tt.plugins, basePlugins, false)
 
 			if tt.expectError {
 				assert.Error(t, err)
@@ -173,7 +173,6 @@ func TestResolveReferences(t *testing.T) {
 }
 
 func TestMergePluginsDataWithInherit(t *testing.T) {
-	t.Setenv(OperatorDPProcessingEnvVar, "true")
 
 	// Default config with versioned plugins
 	defaultData := `
@@ -195,7 +194,7 @@ plugins:
   - package: "oci://quay.io/rhdh/plugin-b:{{inherit}}!custom-path"
 `
 
-	mergedData, err := MergePluginsData(defaultData, userData)
+	mergedData, err := MergePluginsData(defaultData, userData, false)
 	assert.NoError(t, err)
 	assert.NotEmpty(t, mergedData)
 
@@ -214,12 +213,11 @@ plugins:
     pluginConfig:
       title: catalog
 `
-	for _, mode := range []string{"false", "true"} {
+	for mode, allowUnresolved := range map[string]bool{"installer": true, "operator": false} {
 		for _, reference := range []string{"ref://plugin-a", "oci://quay.io/rhdh/plugin-a:{{inherit}}"} {
 			t.Run(mode+"/"+reference, func(t *testing.T) {
-				t.Setenv(OperatorDPProcessingEnvVar, mode)
 				overlay := "plugins:\n  - package: " + reference + "\n    enabled: true\n    pluginConfig:\n      title: flavour\n"
-				merged, err := MergePluginsData(base, overlay)
+				merged, err := MergePluginsData(base, overlay, allowUnresolved)
 				require.NoError(t, err)
 
 				var config DynaPluginsConfig
@@ -257,8 +255,7 @@ plugins:
     enabled: true
 `
 	t.Run("installer resolves references from includes", func(t *testing.T) {
-		t.Setenv(OperatorDPProcessingEnvVar, "false")
-		merged, err := MergePluginsData(base, overlay)
+		merged, err := MergePluginsData(base, overlay, true)
 		require.NoError(t, err)
 
 		var config DynaPluginsConfig
@@ -273,29 +270,26 @@ plugins:
 		assert.NotNil(t, findPluginByPackage(config.Plugins, "@example/npm-plugin"))
 	})
 	t.Run("operator processing requires references to resolve", func(t *testing.T) {
-		t.Setenv(OperatorDPProcessingEnvVar, "true")
-		_, err := MergePluginsData(base, overlay)
+		_, err := MergePluginsData(base, overlay, false)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "cannot resolve ref:// reference")
 	})
 	t.Run("installer mode still rejects invalid references", func(t *testing.T) {
-		t.Setenv(OperatorDPProcessingEnvVar, "false")
-		_, err := MergePluginsData(base, "plugins:\n  - package: ref://\n")
+		_, err := MergePluginsData(base, "plugins:\n  - package: ref://\n", true)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "empty plugin name")
 	})
 }
 
 func TestMergePluginsDataWithNonOCIInlineMatch(t *testing.T) {
-	for _, mode := range []string{"false", "true"} {
+	for mode, allowUnresolved := range map[string]bool{"installer": true, "operator": false} {
 		for _, packageURL := range []string{"https://example.com/plugin-a-1.0.0.tgz", "./dynamic-plugins/plugin-a"} {
 			for _, reference := range []string{"ref://plugin-a", "oci://quay.io/rhdh/plugin-a:{{inherit}}"} {
 				t.Run(mode+"/"+packageURL+"/"+reference, func(t *testing.T) {
-					t.Setenv(OperatorDPProcessingEnvVar, mode)
 					base := "plugins:\n  - package: " + packageURL + "\n    enabled: false\n"
 					overlay := "includes:\n  - included.yaml\nplugins:\n  - package: " + reference + "\n    enabled: true\n"
-					merged, err := MergePluginsData(base, overlay)
-					if mode == "true" {
+					merged, err := MergePluginsData(base, overlay, allowUnresolved)
+					if !allowUnresolved {
 						require.Error(t, err, "Operator processing must keep its OCI-only reference restriction")
 						assert.Contains(t, err.Error(), "non-OCI")
 						return
@@ -478,7 +472,6 @@ func TestName(t *testing.T) {
 }
 
 func TestMergePluginsDataWithInheritError(t *testing.T) {
-	t.Setenv(OperatorDPProcessingEnvVar, "true")
 
 	defaultData := `
 plugins:
@@ -491,7 +484,16 @@ plugins:
   - package: "oci://quay.io/rhdh/unknown-plugin:{{inherit}}"
 `
 
-	_, err := MergePluginsData(defaultData, userData)
+	_, err := MergePluginsData(defaultData, userData, false)
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "cannot resolve {{inherit}} reference")
+}
+
+func findPluginByPackage(plugins []DynaPlugin, packageName string) *DynaPlugin {
+	for i := range plugins {
+		if plugins[i].Package == packageName {
+			return &plugins[i]
+		}
+	}
+	return nil
 }
