@@ -6,17 +6,32 @@ Downloads dynamic plugins from various sources (OCI registries, HTTP, NPM) with 
 
 A Go-based tool (`plugin-fetch`) that downloads and extracts dynamic plugins to a specified directory. Supports multiple package sources, authentication, and integrity verification.
 
-Source code: `cmd/plugin-fetch/`, `pkg/fetcher/`
+Source code: `cmd/plugin-fetch/`, `cmd/install-dynamic-plugins/`, `pkg/fetcher/`, `pkg/dpconfig/`, `pkg/installer/`
 
 ## Container Image
 
 ### Pre-built Image
 
 ```
-quay.io/rhdh-community/rhdh-plugin-installer:next
+quay.io/rhdh-community/rhdh-plugin-installer:latest
 ```
 
-The image is based on Red Hat UBI 9 Micro with the `plugin-fetch` binary.
+This is the reference the repository's publish pipeline uses today (`RELATED_IMAGE_plugin_installer` in the `Makefile` defaults to `:latest` and the `Plugin Installer CI` workflow pushes that default unmodified; `docs/dynamic-plugins.md` documents the same tag). The `:next` tag also exists on quay.io; neither tag's contents are guaranteed by this document — check the image config before relying on it.
+
+The image is based on Red Hat UBI 10 Micro (ubi-micro). Two binaries ship in it once this change merges and a new image is built and published from `main`: `plugin-fetch` (the default entrypoint) and `install-dynamic-plugins`, the Helm-facing Go CLI (reads `dynamic-plugins.yaml`, resolves references, merges plugin config). Until such an image is actually published, no published tag at `rhdh-community/rhdh-plugin-installer` or `rhdh-community/rhdh-helm-chart-init` may be assumed to carry the Go CLI.
+
+The same build is published under two names:
+
+- `quay.io/rhdh-community/rhdh-plugin-installer` — consumed by the Operator (dynamic plugins processing re-images the `install-dynamic-plugins` init container to this image and uses its default `plugin-fetch` entrypoint).
+- `quay.io/rhdh-community/rhdh-helm-chart-init` — consumed by the Helm chart as the default image for its `install-dynamic-plugins` init container.
+
+The Helm chart runs the unchanged command `./install-dynamic-plugins.sh /dynamic-plugins-root` with working directory `/opt/app-root/src`. In the `rhdh-helm-chart-init` image, `/opt/app-root/src/install-dynamic-plugins.sh` is the Go CLI binary itself (ubi-micro ships no shell, so the path cannot be a shell wrapper script), so the identical command and working directory that invoke the TypeScript installer in the RHDH application image invoke the Go installer here. The image sets `WORKDIR /opt/app-root/src`, `HOME=/opt/app-root/src` (so `~/.config/containers/auth.json` resolves to the registry auth file the chart mounts there) and runs as non-root user `1001`; it installs plugins into `/dynamic-plugins-root` and extracts catalog-index metadata to `/extensions`, matching the chart's volume mounts. It ships no shell — all binaries are static.
+
+> **Release prerequisite.** A Helm chart version whose default `dynamicPlugins.initContainer.image` references `quay.io/rhdh-community/rhdh-helm-chart-init` must not ship before a compatible image has actually been built and published under that name (see `make dp-helm-chart-init-buildx`). Until then, deployments using the default will fail image pulls; set `dynamicPlugins.initContainer.image` to the backend image (see the chart's values documentation) as a fallback.
+
+**Local vs. published images.** During local development, images tagged `localhost/rhdh-plugin-installer:*` or `localhost/rhdh-helm-chart-init:*` are local-only artifacts; they are not pushed anywhere and are not interchangeable with published images. Local tags such as `localhost/rhdh-helm-chart-init:<unique-tag>` are useful for verifying the chart wiring on a workstation; they are not release pins and the chart default never references them.
+
+**Downstream productization (not yet done).** The downstream product build (`gitlab-rhdh-downstream`, `distgit/containers/rhdh-hub`) currently strips plugin-installer references (see `build/ci/sync-midstream.sh`, "TODO RHIDP-16025 include plugin-installer when productized"), and no `distgit/containers/rhdh-plugin-installer` component exists yet. Downstream consumption is planned work, not a shipped capability; any statements about the RHDH product image containing the Go CLI describe the planned end state, not the current product.
 
 ### Building Images
 
@@ -31,8 +46,12 @@ make dp-installer-test
 # Build and push multiplatform image
 make dp-installer-buildx
 
+# Build and push the Helm chart init image (same Dockerfile, new name)
+make dp-helm-chart-init-buildx
+
 # Or build with custom image name
 make dp-installer-buildx RELATED_IMAGE_plugin_installer=myregistry/my-plugin-installer:v1
+make dp-helm-chart-init-buildx RELATED_IMAGE_helm_chart_init=myregistry/my-init:v1
 ```
 
 #### Hermetic Build (Local Konflux Simulation)
@@ -68,14 +87,15 @@ The hermetic build process:
 
 **Relationship to Konflux:**
 
-The `make dp-installer-hermetic-build` target simulates how Konflux builds containers in production. Konflux automatically:
-- Triggers on commits to configured branches
-- Prefetches dependencies hermetically
-- Builds for multiple architectures (amd64, arm64)
-- Generates SBOM (Software Bill of Materials)
-- Runs security scans (Snyk, ClamAV, ACS)
-- Signs images with Sigstore
-- Publishes to `quay.io/rhdh/rhdh-plugin-installer-rhel10`
+The `make dp-installer-hermetic-build` target simulates how Konflux builds containers in production. When the plugin-installer component is productized in the downstream build, Konflux there is expected to:
+- Trigger on commits to configured branches
+- Prefetch dependencies hermetically
+- Build for multiple architectures (amd64, arm64)
+- Generate SBOM (Software Bill of Materials)
+- Run security scans (Snyk, ClamAV, ACS)
+- Sign images with Sigstore
+
+Note: the downstream Konflux component and its publication flow do not exist yet (see "Downstream productization" above). The upstream workflow in this repository (`.github/workflows/plugin-installer.yaml`) builds multi-platform images and, on pushes to `main`, publishes to the registry configured in `vars.REGISTRY` (referenced upstream as `quay.io/rhdh-community/rhdh-plugin-installer`). A `quay.io/rhdh/rhdh-plugin-installer-rhel10` product image is only a planned possibility of that downstream productization; nothing is published there today.
 
 Testing locally with hermetic builds helps catch issues before they appear in Konflux CI.
 
@@ -93,6 +113,7 @@ All configuration is via environment variables.
 |----------|---------|-------------|
 | `INPUT_FILE` | `/input/packages.txt` | File containing plugin URLs (one per line) |
 | `OUTPUT_DIR` | `/dynamic-plugins-root` | Directory to install plugins |
+| `LOCK_FILE` | `/dynamic-plugins-root/install-dynamic-plugins.lock` | Lock file path. The output directory is created and the lock acquired before the package list is read, and held until the optional catalog metadata extraction finishes. |
 | `PARALLEL` | `4` | Number of parallel downloads |
 | `NPM_REGISTRY` | `https://registry.npmjs.org` | NPM registry URL |
 | `NPM_AUTH_TOKEN` | | NPM authentication token |
@@ -324,12 +345,27 @@ See [Backstage CR configuration](../docs/configuration.md) for how to configure 
 ```bash
 docker run -v $(pwd)/packages.txt:/input/packages.txt \
            -v $(pwd)/plugins:/dynamic-plugins-root \
-           quay.io/rhdh-community/rhdh-plugin-installer:next
+           quay.io/rhdh-community/rhdh-plugin-installer:latest
 ```
 
 ## Testing
 
-Tests are provided in Go for the fetcher package and plugin-fetch command.
+Tests are provided in Go for the fetcher package, the plugin-fetch command, and the Helm-facing `install-dynamic-plugins` CLI (including the shared packages it uses). An image-level contract test additionally verifies the built image itself: see `hack/plugin-installer-image-contract.sh` (run in CI as part of the `Plugin Installer CI` workflow), which checks the non-root user, the chart's exact command with a real plugin payload, the generated backend config, a read-only root filesystem, and the `plugin-fetch` entrypoint.
+
+```bash
+# Image contract test against a locally built image
+make dp-installer-test
+docker build -f plugin-installer/Dockerfile -t plugin-installer:verify .
+CONTAINER_TOOL=podman hack/plugin-installer-image-contract.sh plugin-installer:verify
+```
+
+### Optional Go-vs-TypeScript Parity Check (not in CI)
+
+`hack/parity-go-vs-typescript.sh [CONTAINER_TOOL=podman] <go-image> [ts-image]` installs the same single-layer OCI plugin fixture with the chart's unchanged command and working directory into each image — the same dynamic-plugins.yaml and the same mount targets — and compares the installed payload (byte-identical files) and `app-config.dynamic-plugins.yaml` (parsed structural YAML comparison via yq, key order irrelevant). It exists to make the Go↔TypeScript equivalence runs reproducible; it is intentionally not environment-identical between the two images and does not try to be — the script header enumerates the exact differences (Go: `INSECURE=true` for the plain-HTTP fixture registry, read-only rootfs, single-layer-only extraction, sorted YAML keys, leaves an unlocked lock file; TypeScript: requires `!plugin-path` refs and a mounted `registries.conf` drop-in for plain HTTP, multi-layer support, writes `dynamic-plugin-*.hash`, removes the lock file, insertion-ordered YAML keys). The two installers use separate FRESH output directories: this is not a reused-volume upgrade test and does not claim to be one; cluster deployment E2E is out of scope for the script. The check fails closed: missing, empty, unreadable, unparseable, or mismatching output fails the run (`PARITY CHECK FAILED`, exit 1) — it never skips a comparison silently. A passing run proves functional agreement on the common path only, not installer interchangeability in general. The TypeScript image must already exist locally (e.g., `quay.io/rhdh-community/rhdh:next`); the script never pulls or pushes; its fixture registry is a run-scoped, uniquely named/tagged container on a unique host port and is removed again (together with the fixture image it built) — pre-existing user containers and images are never touched.
+
+```bash
+CONTAINER_TOOL=podman hack/parity-go-vs-typescript.sh localhost/rhdh-helm-chart-init:build-arm64-… quay.io/rhdh-community/rhdh:next
+```
 
 ### Run Tests
 
@@ -340,6 +376,11 @@ make dp-installer-test
 This runs:
 - `pkg/fetcher/` unit tests (NPM parsing, OCI options, extraction, integrity)
 - `cmd/plugin-fetch/` integration tests (real NPM/OCI downloads)
+- `cmd/install-dynamic-plugins/` tests (end-to-end CLI behavior against a local in-memory OCI fixture: input loading, reference resolution, config merge, install loop, catalog indexes)
+- `pkg/installer/` tests (shared install loop: lock, naming, reuse behavior)
+- `pkg/dpconfig/` tests (shared resolver and config merger: OCI defaults, ref:// entries, pluginConfig merge, Helm baseline fixtures)
+
+All of the above also run in CI on changes touching the plugin-installer inputs (`.github/workflows/plugin-installer.yaml`); a failure there blocks the image verification job.
 
 ### Test Coverage
 
@@ -351,6 +392,12 @@ This runs:
 | `pkg/fetcher/local_test.go` | Local file/directory copying, file: protocol |
 | `pkg/fetcher/extract_test.go` | Tar extraction, path traversal protection, size limits |
 | `cmd/plugin-fetch/integration_test.go` | Real NPM/OCI downloads, routing |
+| `cmd/plugin-fetch/lock_test.go` | Install lock acquisition and stale-lock handling |
+| `cmd/install-dynamic-plugins/main_test.go` | CLI end to end against a local OCI fixture: includes, ref:// resolution, config merge, outputs |
+| `cmd/install-dynamic-plugins/fixture_test.go` | In-memory OCI registry fixture shared by the CLI tests |
+| `cmd/install-dynamic-plugins/extra_catalog_test.go` | Extra catalog indexes: parsing, naming, metadata-only handling |
+| `pkg/installer/` | Shared install loop used by plugin-fetch and the CLI |
+| `pkg/dpconfig/` | Shared resolver/merger and Helm baseline fixtures (`helm-go-baseline-*.yaml`, `helm-go-baseline-packages.txt`) |
 
 ## Exit Codes
 
