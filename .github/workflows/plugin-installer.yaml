@@ -8,7 +8,11 @@ on:
     paths:
       - 'plugin-installer/**'
       - 'pkg/fetcher/**'
+      - 'pkg/dpconfig/**'
+      - 'pkg/installer/**'
+      - 'pkg/model/**'
       - 'cmd/plugin-fetch/**'
+      - 'cmd/install-dynamic-plugins/**'
       - '.github/workflows/plugin-installer.yaml'
   pull_request:
     branches:
@@ -16,7 +20,11 @@ on:
     paths:
       - 'plugin-installer/**'
       - 'pkg/fetcher/**'
+      - 'pkg/dpconfig/**'
+      - 'pkg/installer/**'
+      - 'pkg/model/**'
       - 'cmd/plugin-fetch/**'
+      - 'cmd/install-dynamic-plugins/**'
       - '.github/workflows/plugin-installer.yaml'
 
 concurrency:
@@ -43,7 +51,25 @@ jobs:
         run: make dp-installer-test
 
       - name: Build image (verify Dockerfile)
-        run: docker build -f plugin-installer/Dockerfile .
+        run: docker build -f plugin-installer/Dockerfile -t plugin-installer:verify .
+
+      - name: Image contract test (chart command, non-root, real plugin payload)
+        run: hack/plugin-installer-image-contract.sh plugin-installer:verify
+
+      - name: Smoke-test install-dynamic-plugins binary
+        shell: bash
+        run: |
+          set -euo pipefail
+          rc=0
+          out="$(docker run --rm --entrypoint /usr/local/bin/install-dynamic-plugins plugin-installer:verify 2>&1)" || rc=$?
+          printf '%s\n' "$out"
+          # With no arguments the CLI must print its usage line to stderr and
+          # exit exactly 1; anything else (0, other codes, wrong output) fails.
+          if [ "$rc" -ne 1 ]; then
+            echo "expected exit code 1 from install-dynamic-plugins with no args, got $rc" >&2
+            exit 1
+          fi
+          printf '%s\n' "$out" | grep -q 'Usage: install-dynamic-plugins <dynamic-plugins-root>'
 
   build:
     name: Build image
@@ -75,3 +101,7 @@ jobs:
       - name: Build and push multiplatform image
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: make dp-installer-buildx
+
+      - name: Build and push multiplatform Helm chart init image (rhdh-helm-chart-init)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: make dp-helm-chart-init-buildx
