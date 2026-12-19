@@ -1,4 +1,4 @@
-package utils
+package kubeutils
 
 import (
 	"bytes"
@@ -10,11 +10,13 @@ import (
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/util/yaml"
+
+	"github.com/redhat-developer/rhdh-operator/pkg/utils"
 )
 
 func ReadYamlFilesFromDir(dir string) ([]*unstructured.Unstructured, error) {
 
-	if !DirectoryExists(dir) {
+	if !utils.DirectoryExists(dir) {
 		return []*unstructured.Unstructured{}, nil
 	}
 
@@ -23,7 +25,7 @@ func ReadYamlFilesFromDir(dir string) ([]*unstructured.Unstructured, error) {
 		if err != nil {
 			return err
 		}
-		if d.IsDir() || !IsYamlFile(d.Name()) {
+		if d.IsDir() || !utils.IsYamlFile(d.Name()) {
 			return nil
 		}
 
@@ -88,17 +90,4 @@ func ReadYamlContent(content string) ([]*unstructured.Unstructured, error) {
 	}
 
 	return objects, nil
-}
-
-func IsYamlFile(filename string) bool {
-	ext := filepath.Ext(filename)
-	return ext == ".yaml" || ext == ".yml"
-}
-
-func DirectoryExists(path string) bool {
-	info, err := os.Stat(path)
-	if os.IsNotExist(err) {
-		return false
-	}
-	return info.IsDir()
 }

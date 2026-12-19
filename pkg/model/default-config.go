@@ -5,13 +5,15 @@ import (
 	"os"
 	"path/filepath"
 
+	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/runtime"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+
 	"github.com/redhat-developer/rhdh-operator/api"
 	"github.com/redhat-developer/rhdh-operator/pkg/model/multiobject"
 	"github.com/redhat-developer/rhdh-operator/pkg/template"
 	"github.com/redhat-developer/rhdh-operator/pkg/utils"
-	corev1 "k8s.io/api/core/v1"
-	"k8s.io/apimachinery/pkg/runtime"
-	"sigs.k8s.io/controller-runtime/pkg/client"
+	"github.com/redhat-developer/rhdh-operator/pkg/utils/kubeutils"
 )
 
 // ReadDefaultConfig reads default configuration files, merging flavour configs as needed.
@@ -102,7 +104,7 @@ func noMerge(sources []configSource, scheme runtime.Scheme, platformExt string) 
 		return nil, fmt.Errorf("failed to read platform patch: %w", err)
 	}
 
-	return utils.ReadYamls(sources[0].content, pp, scheme)
+	return kubeutils.ReadYamls(sources[0].content, pp, scheme)
 }
 
 // mergeDynamicPlugins merges dynamic-plugins.yaml files by package name
@@ -117,7 +119,7 @@ func mergeDynamicPlugins(sources []configSource, scheme runtime.Scheme, _ string
 	var mergedData string
 
 	for _, src := range sources {
-		objs, err := utils.ReadYamls(src.content, nil, scheme)
+		objs, err := kubeutils.ReadYamls(src.content, nil, scheme)
 		if err != nil {
 			return nil, fmt.Errorf("failed to parse dynamic-plugins.yaml from %s: %w", src.path, err)
 		}
@@ -162,7 +164,7 @@ func mergeMultiObjectConfigs(sources []configSource, scheme runtime.Scheme, _ st
 	var allObjects []client.Object
 
 	for _, src := range sources {
-		objs, err := utils.ReadYamls(src.content, nil, scheme)
+		objs, err := kubeutils.ReadYamls(src.content, nil, scheme)
 		if err != nil {
 			return nil, fmt.Errorf("failed to parse config from %s: %w", src.path, err)
 		}
@@ -170,9 +172,9 @@ func mergeMultiObjectConfigs(sources []configSource, scheme runtime.Scheme, _ st
 		// set source annotation for information
 		for _, obj := range objs {
 			if src.flavourName != "" {
-				utils.AddAnnotation(obj, SourceAnnotation, "flavour-"+src.flavourName)
+				kubeutils.AddAnnotation(obj, SourceAnnotation, "flavour-"+src.flavourName)
 			} else {
-				utils.AddAnnotation(obj, SourceAnnotation, "default")
+				kubeutils.AddAnnotation(obj, SourceAnnotation, "default")
 			}
 			allObjects = append(allObjects, obj)
 		}
@@ -189,7 +191,7 @@ func setMultiObjectConfigMetaInfo(
 	mo *multiobject.MultiObject, objectType string, backstage api.Backstage, scheme *runtime.Scheme,
 ) {
 	for _, item := range mo.Items {
-		utils.AddAnnotation(item, ConfiguredNameAnnotation, item.GetName())
+		kubeutils.AddAnnotation(item, ConfiguredNameAnnotation, item.GetName())
 		item.SetName(DefaultMultiObjectName(objectType, backstage.Name, item.GetName()))
 		setMetaInfo(item, backstage, scheme)
 	}
