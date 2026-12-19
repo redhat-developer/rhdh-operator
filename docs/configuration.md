@@ -526,7 +526,10 @@ spec:
           title: My Developer Hub
 ```
 
-The inline config is merged with ConfigMaps in a specific order:
+The Operator does not merge these configurations. Each one becomes a separate file,
+passed to Backstage as its own `--config` argument, and **Backstage performs the merge**
+exactly as described in the [Backstage documentation](https://backstage.io/docs/conf/writing/).
+All the Operator decides is the order the files appear in:
 
 1. **Phase 1**: Base/flavour ConfigMaps + spec ConfigMaps without `injectionOrder`
 2. **Phase 2**: Inline config
