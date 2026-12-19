@@ -513,6 +513,47 @@ The ConfigMap key/value defines the file name and content, and this app-config w
 
 **Important**: Each app-config ConfigMap must contain exactly one data entry. This ensures predictable merge order, as Kubernetes does not guarantee iteration order for ConfigMap data entries. ConfigMaps with multiple entries will be rejected with an error. If you need multiple app-config files, define separate single-entry ConfigMaps and reference them in the desired order.
 
+##### Inline app-config
+
+Starting from **v1alpha5**, you can define app-config directly in the Backstage CR using the `spec.application.appConfig.inline` field:
+
+```yaml
+spec:
+  application:
+    appConfig:
+      inline: |
+        app:
+          title: My Developer Hub
+```
+
+The Operator does not merge these configurations. Each one becomes a separate file,
+passed to Backstage as its own `--config` argument, and **Backstage performs the merge**
+exactly as described in the [Backstage documentation](https://backstage.io/docs/conf/writing/).
+All the Operator decides is the order the files appear in:
+
+1. **Phase 1**: Base/flavour ConfigMaps + spec ConfigMaps without `injectionOrder`
+2. **Phase 2**: Inline config
+3. **Phase 3**: Spec ConfigMaps with `injectionOrder: post-spec`
+
+This allows you to provide base configuration inline and selectively override it with ConfigMaps:
+
+```yaml
+spec:
+  application:
+    appConfig:
+      inline: |
+        app:
+          title: My Developer Hub
+      configMaps:
+        # This ConfigMap is merged AFTER inline config (overrides it)
+        - name: custom-override
+          injectionOrder: post-spec
+```
+
+See examples:
+- [examples/inline-app-config.yaml](../examples/inline-app-config.yaml)
+- [examples/inline-app-config-with-override.yaml](../examples/inline-app-config-with-override.yaml)
+
 [Includes and Dynamic Data](https://backstage.io/docs/conf/writing/#includes-and-dynamic-data) (including [extra files](#extra-files) and [extra environment variables](#extra-environment-variables)) support configuring additional ConfigMaps and Secrets.
 
 #### Extra Files
