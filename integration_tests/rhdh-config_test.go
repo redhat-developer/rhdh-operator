@@ -626,12 +626,12 @@ app:
 
 			By("verifying ConfigMap contains our inline plugins")
 			if model.IsOperatorDPProcessing() {
-				// When OPERATOR_DP_PROCESSING=true, ConfigMap contains packages.txt with enabled plugins only
-				packagesData, ok := cm.Data["packages.txt"]
+				// When OPERATOR_DP_PROCESSING=true, ConfigMap contains packages.yaml with enabled plugins only
+				packagesData, ok := cm.Data[model.PackagesFile]
 				g.Expect(ok).To(BeTrue())
 				g.Expect(packagesData).NotTo(BeEmpty())
 				g.Expect(packagesData).To(ContainSubstring("backstage-community-plugin-analytics-provider-segment"))
-				// Only enabled plugins in packages.txt, so kubernetes frontend plugin (enabled: false) should NOT be present
+				// Only enabled plugins in packages.yaml, so kubernetes frontend plugin (enabled: false) should NOT be present
 				g.Expect(packagesData).NotTo(ContainSubstring("backstage-plugin-kubernetes@"))
 			} else {
 				// When OPERATOR_DP_PROCESSING=false, ConfigMap contains full dynamic-plugins.yaml

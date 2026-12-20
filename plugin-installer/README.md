@@ -91,7 +91,7 @@ All configuration is via environment variables.
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `INPUT_FILE` | `/input/packages.txt` | File containing plugin URLs (one per line) |
+| `INPUT_FILE` | `/input/packages.yaml` | YAML file listing the plugins to install |
 | `OUTPUT_DIR` | `/dynamic-plugins-root` | Directory to install plugins |
 | `PARALLEL` | `4` | Number of parallel downloads |
 | `NPM_REGISTRY` | `https://registry.npmjs.org` | NPM registry URL. An `http://` value is honoured — it is a declared choice — but see `NPM_AUTH_TOKEN`. A tarball URL must be HTTPS whenever the metadata that supplied it arrived over HTTPS, since that one is chosen by the registry rather than by you. This tracks the actual connection: an `http://` registry that redirects to its HTTPS address counts as HTTPS from then on |
@@ -108,26 +108,28 @@ All configuration is via environment variables.
 
 ## Input File Format
 
-One plugin per line. Comments (`#`) and empty lines are ignored.
+A YAML list of plugins. `integrity` is optional (`sha512-...`, `sha384-...`, or `sha256-...`)
+and ignored for OCI, where the digest in the URL provides verification. Any other field is
+ignored, so the same file may carry the operator's additional plugin settings.
 
-```
-# Format: url [integrity]
-# Integrity is optional (sha512-..., sha384-..., or sha256-...)
+```yaml
+plugins:
+  # OCI registry
+  - package: oci://ghcr.io/backstage/plugins/catalog@sha256:abc123...
 
-# OCI registry (integrity ignored - digest in URL provides verification)
-oci://ghcr.io/backstage/plugins/catalog@sha256:abc123...
+  # HTTP with integrity
+  - package: https://example.com/plugin.tgz
+    integrity: sha512-K3mCHKQ9sVh8o2F...
 
-# HTTP with integrity
-https://example.com/plugin.tgz sha512-K3mCHKQ9sVh8o2F...
+  # NPM scoped package
+  - package: "@backstage/plugin-catalog@1.10.0"
 
-# NPM scoped package
-@backstage/plugin-catalog@1.10.0
+  # NPM scoped package with integrity (overrides registry)
+  - package: "@backstage/plugin-techdocs@1.8.0"
+    integrity: sha512-abc123...
 
-# NPM scoped package with integrity (overrides registry)
-@backstage/plugin-techdocs@1.8.0 sha512-abc123...
-
-# NPM unscoped package (requires @npm: prefix)
-@npm:is-odd@3.0.1
+  # NPM unscoped package (requires @npm: prefix)
+  - package: "@npm:is-odd@3.0.1"
 ```
 
 ## Supported URL Formats
@@ -254,8 +256,8 @@ A lock file prevents concurrent installations:
 ### Basic Usage
 
 ```bash
-# Download plugins from packages.txt to ./plugins
-INPUT_FILE=packages.txt OUTPUT_DIR=./plugins plugin-fetch
+# Download plugins from packages.yaml to ./plugins
+INPUT_FILE=packages.yaml OUTPUT_DIR=./plugins plugin-fetch
 
 # Use 8 parallel downloads
 PARALLEL=8 plugin-fetch
@@ -322,7 +324,7 @@ See [Backstage CR configuration](../docs/configuration.md) for how to configure 
 ### Container Usage
 
 ```bash
-docker run -v $(pwd)/packages.txt:/input/packages.txt \
+docker run -v $(pwd)/packages.yaml:/input/packages.yaml \
            -v $(pwd)/plugins:/dynamic-plugins-root \
            quay.io/rhdh-community/rhdh-plugin-installer:next
 ```

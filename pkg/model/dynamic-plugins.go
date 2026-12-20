@@ -32,6 +32,9 @@ import (
 
 const dynamicPluginInitContainerName = "install-dynamic-plugins"
 const DynamicPluginsFile = "dynamic-plugins.yaml"
+
+// PackagesFile is the resolved plugin list for the init container: enabled only, references resolved, mirrors applied
+const PackagesFile = "packages.yaml"
 const OperatorDPProcessingEnvVar = "OPERATOR_DP_PROCESSING"
 const InstallDpImageEnvVar = "RELATED_IMAGE_plugin_installer"
 const AllowInsecurePackageURLsEnvVar = "ALLOW_INSECURE_PACKAGE_URLS"
@@ -166,7 +169,7 @@ func (p *DynamicPlugins) addToModel(
 		if err != nil {
 			return err
 		}
-		packages := []string{}
+		packages := DynaPluginsConfig{}
 		for _, plugin := range pluginsData {
 			// Warn if package name contains "!plugin-path" syntax (multi-plugin package)
 
@@ -179,10 +182,15 @@ func (p *DynamicPlugins) addToModel(
 				plugin.Package = ApplyMirror(plugin.Package, p.model.ExternalConfig.Mirrors)
 
 				p.enabledPlugins = append(p.enabledPlugins, plugin)
-				// Build package entry: "url integrity"
 				// Integrity is respected for HTTP and npm packages, ignored for OCI
-				packages = append(packages, plugin.Package+" "+plugin.Integrity)
+				packages.Plugins = append(packages.Plugins,
+					DynaPlugin{Package: plugin.Package, Integrity: plugin.Integrity})
 			}
+		}
+
+		packagesData, err := yaml.Marshal(packages)
+		if err != nil {
+			return fmt.Errorf("failed to marshal resolved plugin packages: %w", err)
 		}
 
 		p.enabledPluginsCM = &corev1.ConfigMap{
@@ -194,7 +202,7 @@ func (p *DynamicPlugins) addToModel(
 				Name:      DynamicPluginsDefaultName(backstage.Name),
 				Namespace: backstage.Namespace,
 			},
-			Data: map[string]string{"packages.txt": strings.Join(packages, "\n")},
+			Data: map[string]string{PackagesFile: string(packagesData)},
 		}
 		setMetaInfo(p.enabledPluginsCM, backstage, scheme)
 
@@ -233,7 +241,7 @@ func (p *DynamicPlugins) updateAndValidate(backstage api.Backstage, scheme *runt
 
 		if err := deployment.mountFilesFrom(
 			containersFilter{names: []string{dynamicPluginInitContainerName}}, ConfigMapObjectKind,
-			p.enabledPluginsCM.Name, initContainer.WorkingDir, "packages.txt", true, utils.SortedKeys(p.enabledPluginsCM.Data),
+			p.enabledPluginsCM.Name, initContainer.WorkingDir, PackagesFile, true, utils.SortedKeys(p.enabledPluginsCM.Data),
 		); err != nil {
 			return fmt.Errorf("failed to mount dynamic plugins configMap: %w", err)
 		}

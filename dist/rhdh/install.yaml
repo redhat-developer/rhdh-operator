@@ -3062,7 +3062,7 @@ data:
                 - name: CATALOG_ENTITIES_EXTRACT_DIR
                   value: '/extensions'
                 - name: INPUT_FILE
-                  value: '/opt/app-root/src/packages.txt'
+                  value: '/opt/app-root/src/packages.yaml'
               volumeMounts:
                 - mountPath: /dynamic-plugins-root
                   name: dynamic-plugins-root

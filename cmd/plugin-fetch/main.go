@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bufio"
 	"context"
 	"fmt"
 	"os"
@@ -12,13 +11,15 @@ import (
 	"syscall"
 	"time"
 
+	"gopkg.in/yaml.v2"
+
 	"github.com/redhat-developer/rhdh-operator/pkg/fetcher"
 	"github.com/redhat-developer/rhdh-operator/pkg/utils"
 )
 
 // Environment variables
 const (
-	InputFileEnvVar      = "INPUT_FILE"      // Package list file (default: /input/packages.txt)
+	InputFileEnvVar      = "INPUT_FILE"      // Package list file (default: /input/packages.yaml)
 	OutputDirEnvVar      = "OUTPUT_DIR"      // Output directory (default: /dynamic-plugins-root)
 	DockerConfigEnvVar   = "DOCKER_CONFIG"   // Path to dockerconfigjson file
 	CAFileEnvVar         = "CA_FILE"         // Path to CA certificate file
@@ -87,7 +88,7 @@ func main() {
 	startTime := time.Now()
 
 	// Read configuration from environment
-	inputFile := utils.StringEnvVar(InputFileEnvVar, "/input/packages.txt")
+	inputFile := utils.StringEnvVar(InputFileEnvVar, "/input/packages.yaml")
 	outputDir := utils.StringEnvVar(OutputDirEnvVar, "/dynamic-plugins-root")
 	dockerConfig := utils.StringEnvVar(DockerConfigEnvVar, "")
 	caFile := utils.StringEnvVar(CAFileEnvVar, "")
@@ -268,30 +269,34 @@ func extractCatalogEntities(ctx context.Context,
 	return nil
 }
 
+// packageList is the input file schema. Unknown fields are ignored, so the operator
+// may emit a richer entry than the two fields needed here.
+type packageList struct {
+	Plugins []struct {
+		Package   string `yaml:"package"`
+		Integrity string `yaml:"integrity"`
+	} `yaml:"plugins"`
+}
+
 func readPackages(path string) ([]Package, error) {
-	file, err := os.Open(path)
+	data, err := os.ReadFile(filepath.Clean(path))
 	if err != nil {
 		return nil, err
 	}
-	defer func() { _ = file.Close() }()
+
+	var list packageList
+	if err := yaml.Unmarshal(data, &list); err != nil {
+		return nil, fmt.Errorf("failed to parse %s: %w", path, err)
+	}
 
 	var packages []Package
-	scanner := bufio.NewScanner(file)
-	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
-		// Skip empty lines and comments
-		if line == "" || strings.HasPrefix(line, "#") {
+	for _, p := range list.Plugins {
+		if p.Package == "" {
 			continue
 		}
-		// Handle "url [integrity]" format
-		parts := strings.Fields(line)
-		pkg := Package{URL: parts[0]}
-		if len(parts) > 1 {
-			pkg.Integrity = parts[1]
-		}
-		packages = append(packages, pkg)
+		packages = append(packages, Package{URL: p.Package, Integrity: p.Integrity})
 	}
-	return packages, scanner.Err()
+	return packages, nil
 }
 
 func processParallel(ctx context.Context, f *fetcher.Fetcher, packages []Package,
