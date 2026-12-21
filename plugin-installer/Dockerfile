@@ -1,5 +1,5 @@
 # Build stage
-FROM --platform=$BUILDPLATFORM registry.access.redhat.com/ubi10/go-toolset:1.27.5-1797444008@sha256:91eacae433d01c621797f6c07beb86a9ccb4952cf4d839e6c55c71ba2bf2c34e AS builder
+FROM --platform=$BUILDPLATFORM registry.access.redhat.com/ubi10/go-toolset:1.27.5-1797842833@sha256:7bd07125e0388c3ca6259035c771fbbffebe77fda0874143a3675f99b91a5cb6 AS builder
 
 ARG TARGETOS=linux
 ARG TARGETARCH
