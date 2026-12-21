@@ -1,0 +1,32 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: helm-go-baseline-defaults
+data:
+  dynamic-plugins.yaml: |
+    plugins:
+      # OCI default, enabled by default, no config fragment
+      - package: oci://quay.io/rhdh/backstage-plugin-catalog:1.0.0
+        enabled: true
+      # OCI default, disabled by default; enabled by the user via ref://
+      - package: oci://quay.io/rhdh/backstage-plugin-kubernetes:1.2.3
+        enabled: false
+      # OCI default, enabled, contributes a config fragment
+      - package: oci://quay.io/rhdh/backstage-plugin-techdocs:2.0.0
+        enabled: true
+        pluginConfig:
+          techdocs:
+            builder: external
+            entityKind: location
+      # OCI default, enabled; the user overrides it with the same package
+      # string and a conflicting config leaf
+      - package: oci://quay.io/rhdh/backstage-plugin-scaffolder:3.0.0
+        enabled: true
+        pluginConfig:
+          scaffolder:
+            defaultAuthor:
+              name: baseline
+      # HTTP source, enabled, with integrity data
+      - package: https://example.com/plugins/backstage-plugin-auth.tgz
+        enabled: true
+        integrity: sha512-baseline-auth-integrity

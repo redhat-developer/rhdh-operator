@@ -1,0 +1,6 @@
+oci://quay.io/rhdh/backstage-plugin-catalog:1.0.0
+oci://quay.io/rhdh/backstage-plugin-kubernetes:1.2.3
+oci://quay.io/rhdh/backstage-plugin-scaffolder:3.0.0
+oci://quay.io/rhdh/backstage-plugin-techdocs:2.0.0
+oci://quay.io/rhdh/backstage-plugin-techdocs:2.1.0
+https://example.com/plugins/backstage-plugin-auth.tgz sha512-baseline-auth-integrity

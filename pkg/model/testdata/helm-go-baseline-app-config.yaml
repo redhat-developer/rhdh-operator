@@ -1,0 +1,15 @@
+# Expected merged pluginConfig from enabled plugins (Operator Go semantics):
+# - ref:// entry contributes its fragment after resolution
+# - same-package-string override replaces the fragment wholesale
+#   (scaffolder.defaultAuthor.name leaf overwritten, not merged)
+# - tag-only override keeps the base fragment on the base package string
+kubernetes:
+  enabled: true
+  clusterLocatorMethods:
+    - type: config
+scaffolder:
+  defaultAuthor:
+    name: operator
+techdocs:
+  builder: external
+  entityKind: location
