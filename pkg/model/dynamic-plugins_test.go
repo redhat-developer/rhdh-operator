@@ -273,6 +273,32 @@ func TestCatalogIndexImageFromDefaultConfig(t *testing.T) {
 	)
 }
 
+// The init container pulls the catalog index itself, so in a disconnected cluster it
+// must be handed the mirrored reference - the operator's own mirroring does not help it.
+func TestCatalogIndexImageIsMirrored(t *testing.T) {
+	bs := testDynamicPluginsBackstage.DeepCopy()
+
+	testObj := createBackstageTest(*bs).withDefaultConfig(true).
+		addToDefaultConfig("dynamic-plugins.yaml", "raw-dynamic-plugins.yaml").
+		addToDefaultConfig("deployment.yaml", "rhdh-deployment.yaml")
+	testObj.externalConfig.Mirrors = &ImageDigestMirrors{
+		ImageMirrors: []ImageDigestMirror{
+			{Source: "quay.io/rhdh", Mirrors: []string{"mirror.example.com/rhdh"}},
+		},
+	}
+
+	model, err := InitObjects(context.TODO(), *bs, testObj.externalConfig, platform.Default, testObj.scheme)
+	assert.NoError(t, err)
+
+	ic := initContainer(model)
+	assert.NotNil(t, ic)
+	assert.Equal(t, "CATALOG_INDEX_IMAGE", ic.Env[1].Name)
+	assert.Equal(
+		t, "mirror.example.com/rhdh/plugin-catalog-index:1.9", ic.Env[1].Value,
+		"CATALOG_INDEX_IMAGE should be rewritten through the configured mirrors",
+	)
+}
+
 func TestUnmarshalDynaPluginsConfig(t *testing.T) {
 	yamlData := `
 plugins:

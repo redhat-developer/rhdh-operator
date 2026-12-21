@@ -18,6 +18,7 @@ import (
 	"github.com/redhat-developer/rhdh-operator/api"
 	v1alpha5 "github.com/redhat-developer/rhdh-operator/api/v1alpha5"
 	"github.com/redhat-developer/rhdh-operator/pkg/catalog"
+	"github.com/redhat-developer/rhdh-operator/pkg/model"
 )
 
 const (
@@ -58,13 +59,19 @@ func (r *DevHubPluginCatalogReconciler) Reconcile(ctx context.Context, req ctrl.
 		return ctrl.Result{}, fmt.Errorf("failed to list catalogs: %w", err)
 	}
 
-	// 2. Process each catalog
+	// 2. Resolve registry mirrors once - same config the dynamic plugins use
+	mirrors, err := model.GetMirrorConfig()
+	if err != nil {
+		return ctrl.Result{}, fmt.Errorf("failed to read mirror configuration: %w", err)
+	}
+
+	// 3. Process each catalog
 	plugins := make(catalog.PluginMap)
 	for i := range catalogList.Items {
 		dhpc := &catalogList.Items[i]
 		r.setCondition(ctx, dhpc, metav1.ConditionFalse, v1alpha5.ConditionReasonProcessing, "Processing catalog")
 
-		input, err := r.buildCatalogInput(ctx, dhpc)
+		input, err := r.buildCatalogInput(ctx, dhpc, mirrors)
 		if err != nil {
 			r.setCondition(ctx, dhpc, metav1.ConditionFalse, v1alpha5.ConditionReasonFailed, err.Error())
 			return ctrl.Result{}, err
@@ -75,13 +82,13 @@ func (r *DevHubPluginCatalogReconciler) Reconcile(ctx context.Context, req ctrl.
 		}
 	}
 
-	// 3. Apply merged ConfigMap (clears old config if no catalogs)
+	// 4. Apply merged ConfigMap (clears old config if no catalogs)
 	if err := r.applyConfigMap(ctx, plugins); err != nil {
 		r.setAllConditions(ctx, catalogList, metav1.ConditionFalse, v1alpha5.ConditionReasonFailed, err.Error())
 		return ctrl.Result{}, fmt.Errorf("failed to apply ConfigMap: %w", err)
 	}
 
-	// 4. Set all catalogs to Ready
+	// 5. Set all catalogs to Ready
 	r.setAllConditions(ctx, catalogList, metav1.ConditionTrue, v1alpha5.ConditionReasonSucceeded, "Catalog processed successfully")
 
 	lg.Info("Reconciled DevHubPluginCatalogs", "count", len(catalogList.Items))
@@ -89,9 +96,16 @@ func (r *DevHubPluginCatalogReconciler) Reconcile(ctx context.Context, req ctrl.
 }
 
 // buildCatalogInput builds a processor input from a single catalog
-func (r *DevHubPluginCatalogReconciler) buildCatalogInput(ctx context.Context, dhpc *api.DevHubPluginCatalog) (catalog.CatalogInput, error) {
+func (r *DevHubPluginCatalogReconciler) buildCatalogInput(ctx context.Context, dhpc *api.DevHubPluginCatalog, mirrors *model.ImageDigestMirrors) (catalog.CatalogInput, error) {
+	// Tolerates a ref with or without the oci:// scheme, as the fetch path does
+	ref := model.ApplyMirror(dhpc.Spec.Source.Ref, mirrors, true)
+	if ref != dhpc.Spec.Source.Ref {
+		log.FromContext(ctx).V(1).Info("catalog ref rewritten to mirror",
+			"catalog", dhpc.Name, "source", dhpc.Spec.Source.Ref, "mirror", ref)
+	}
+
 	input := catalog.CatalogInput{
-		Ref:           dhpc.Spec.Source.Ref,
+		Ref:           ref,
 		SkipTLSVerify: dhpc.Spec.Source.SkipTLSVerify,
 	}
 

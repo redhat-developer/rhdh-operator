@@ -22,22 +22,31 @@ type ImageDigestMirror struct {
 }
 
 // ApplyMirror transforms an OCI image reference using mirror config
-// Only applies to oci:// URLs - npm packages, HTTP URLs, and file paths are unchanged
 // Implements IDMS "most specific namespace match" rule: when multiple sources match,
 // the longest/most specific source wins (e.g., quay.io/foo/bar beats quay.io/foo)
 // Works for both tag-based and digest-based references
-func ApplyMirror(ref string, mirrors *ImageDigestMirrors) string {
-	if mirrors == nil || len(mirrors.ImageMirrors) == 0 {
+//
+// alwaysOCI says whether ref can only ever be an OCI image:
+//
+//   - true for fields that hold nothing else, such as DevHubPluginCatalog
+//     spec.source.ref or the CATALOG_INDEX_IMAGE env var. The oci:// scheme is
+//     optional decoration there, so both forms are mirrored and the result keeps
+//     whichever form was passed in.
+//   - false for fields that may hold any transport, such as a dynamic plugin
+//     package. There oci:// is what selects the OCI fetcher (see fetcher.go), so a
+//     ref without it is an npm package, HTTP URL or file path and is left alone.
+func ApplyMirror(ref string, mirrors *ImageDigestMirrors, alwaysOCI bool) string {
+	if ref == "" || mirrors == nil || len(mirrors.ImageMirrors) == 0 {
 		return ref // Early return for performance when no mirrors configured
 	}
 
-	// Only mirror OCI images
-	if !strings.HasPrefix(ref, "oci://") {
+	hasScheme := strings.HasPrefix(ref, ociPrefix)
+	if !alwaysOCI && !hasScheme {
 		return ref
 	}
 
-	// Remove oci:// prefix for matching
-	ociRef := strings.TrimPrefix(ref, "oci://")
+	// Match on the bare reference, and restore the scheme afterwards only if it came in
+	ociRef := strings.TrimPrefix(ref, ociPrefix)
 
 	// Find the most specific (longest) matching source
 	var bestMatch *ImageDigestMirror
@@ -57,7 +66,10 @@ func ApplyMirror(ref string, mirrors *ImageDigestMirrors) string {
 	// Apply the most specific mirror
 	if bestMatch != nil && len(bestMatch.Mirrors) > 0 {
 		mirrored := strings.Replace(ociRef, bestMatch.Source, bestMatch.Mirrors[0], 1)
-		return "oci://" + mirrored
+		if hasScheme {
+			return ociPrefix + mirrored
+		}
+		return mirrored
 	}
 
 	return ref
