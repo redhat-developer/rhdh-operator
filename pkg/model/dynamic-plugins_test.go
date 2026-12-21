@@ -881,7 +881,7 @@ func TestConvertInlinePlugins(t *testing.T) {
 }
 
 // TestInlineDynamicPluginsEndToEnd tests the full flow of inline dynamic plugins
-// from CR to packages.txt when OPERATOR_DP_PROCESSING=true
+// from CR to packages.yaml when OPERATOR_DP_PROCESSING=true
 func TestInlineDynamicPluginsEndToEnd(t *testing.T) {
 	// Enable operator DP processing for this test
 	t.Setenv(OperatorDPProcessingEnvVar, "true")
