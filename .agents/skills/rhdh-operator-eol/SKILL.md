@@ -52,8 +52,8 @@ edits and the publication: commit, then push the topic branch and open the
 pull request with `git` and `gh` without a separate approval gate. The pull
 request always needs a human review before merge, and this skill never adds
 `lgtm` or `approved` labels. The pull request body fills the repository's
-`.github/PULL_REQUEST_TEMPLATE.md` with the material in
-`references/pr-body.md`; do not invoke a prose editor.
+`.github/PULL_REQUEST_TEMPLATE.md` directly and describes why the branch is
+retired, not the file-by-file changes; do not invoke a prose editor.
 
 ## Completion
 

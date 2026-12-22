@@ -59,9 +59,6 @@ The skill makes no assumption about release cadence or how many streams are
 supported in parallel: it ends the life of exactly the branch it is given,
 whenever the maintainer asks.
 
-Fill `{tickets}` with a Jira key only when the conversation already has one,
-such as `RHIDP-9776`. Do not invent one.
-
 ## 2. Prepare a local review branch and dry-run
 
 `${eol_branch}` below is the normalized branch name from the table above.
@@ -121,12 +118,19 @@ and those named file edits and removals after the dry run.
 
 ## 4. Build the fixed pull-request payload
 
-Read `.github/PULL_REQUEST_TEMPLATE.md` from the target branch (`origin/main`)
-and fill every section with the material in `${SKILL_DIR}/references/pr-body.md`,
-replacing `{eol_branch}` and `{tickets}` there. Keep the template's
-sections in their order and wording, keep any boilerplate it ships, and tick
-the acceptance-criteria boxes this pull request satisfies. Do not invoke a
-prose editor. Write the filled body to a unique temporary file.
+Read `.github/PULL_REQUEST_TEMPLATE.md` from the current branch and fill
+every section directly. Keep the template's sections in their order
+and wording, keep any boilerplate it ships, and tick the acceptance-criteria
+boxes this pull request satisfies. Write for the reviewer who asks why, not
+how: state why `{eol_branch}` is being retired, from the reason the user
+gave — for example that the stream left the support window — and note that
+the branch itself is not deleted. Do not restate the file-by-file changes;
+the diff already shows them. Do not invoke a prose editor. Write the filled
+body to a unique temporary file.
+
+Put the Jira key from the conversation, for example `RHIDP-9776`, in the
+template's issues section; write `None.` when no key exists. Do not invent
+one.
 
 Title:
 
