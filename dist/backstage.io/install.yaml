@@ -2648,7 +2648,6 @@ rules:
   - route.openshift.io
   resources:
   - routes
-  - routes/custom-host
   verbs:
   - create
   - delete
@@ -2657,6 +2656,12 @@ rules:
   - patch
   - update
   - watch
+- apiGroups:
+  - route.openshift.io
+  resources:
+  - routes/custom-host
+  verbs:
+  - create
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
@@ -3059,6 +3064,8 @@ spec:
           valueFrom:
             fieldRef:
               fieldPath: metadata.namespace
+        - name: ALLOW_INSECURE_PACKAGE_URLS
+          value: "false"
         image: quay.io/rhdh-community/operator:2.2.0
         livenessProbe:
           httpGet:

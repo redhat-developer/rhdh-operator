@@ -9,7 +9,7 @@ import (
 
 	"github.com/redhat-developer/rhdh-operator/pkg/model/multiobject"
 	"github.com/redhat-developer/rhdh-operator/pkg/platform"
-	"github.com/redhat-developer/rhdh-operator/pkg/utils"
+	"github.com/redhat-developer/rhdh-operator/pkg/utils/kubeutils"
 
 	"k8s.io/utils/ptr"
 
@@ -36,6 +36,10 @@ const (
 	// WatchExtConfig: WATCH_EXT_CONF_backstage if false disables watching external config objects (ConfigMaps|Secrets)
 	// True by default
 	WatchExtConfig = "WATCH_EXT_CONF_backstage"
+
+	// stringTrue is the string form of a boolean "true" used for env vars,
+	// annotations and label selectors.
+	stringTrue = "true"
 )
 
 // BackstageReconciler reconciles a Backstage object
@@ -53,7 +57,11 @@ type BackstageReconciler struct {
 // +kubebuilder:rbac:groups="",resources=pods;persistentvolumes,verbs=get;list;watch
 // +kubebuilder:rbac:groups="apps",resources=deployments;statefulsets,verbs=get;watch;create;update;list;delete;patch
 // +kubebuilder:rbac:groups="networking.k8s.io",resources=networkpolicies,verbs=get;watch;create;update;list;delete;patch
-// +kubebuilder:rbac:groups="route.openshift.io",resources=routes;routes/custom-host,verbs=get;watch;create;update;list;delete;patch
+// +kubebuilder:rbac:groups="route.openshift.io",resources=routes,verbs=get;watch;create;update;list;delete;patch
+// No "update" on routes/custom-host, deliberately: the router resolves a hostname
+// conflict by route age, so changing an existing Route's host lets an old Route
+// displace a newer incumbent - a hijack of a live third-party service.
+// +kubebuilder:rbac:groups="route.openshift.io",resources=routes/custom-host,verbs=create
 // +kubebuilder:rbac:groups="config.openshift.io",resources=ingresses,verbs=get;list;watch
 // +kubebuilder:rbac:groups="config.openshift.io",resources=apiservers,verbs=get;list;watch
 // +kubebuilder:rbac:groups=monitoring.coreos.com,resources=servicemonitors,verbs=get;list;watch;create;update;patch;delete
@@ -168,7 +176,7 @@ func (r *BackstageReconciler) applyObjects(ctx context.Context, objects []model.
 }
 
 func objDispKind(obj client.Object, scheme *runtime.Scheme) string {
-	gvk := utils.GetObjectKind(obj, scheme)
+	gvk := kubeutils.GetObjectKind(obj, scheme)
 	if gvk == nil {
 		return fmt.Sprintf("Unknown kind for: %s", reflect.TypeOf(obj).String())
 	}
@@ -251,5 +259,5 @@ func (r *BackstageReconciler) areCatalogsReady(ctx context.Context) bool {
 
 // isCatalogControllerDisabled returns true if DISABLE_CATALOG_CONTROLLER env var is set to "true"
 func isCatalogControllerDisabled() bool {
-	return os.Getenv("DISABLE_CATALOG_CONTROLLER") == "true"
+	return os.Getenv("DISABLE_CATALOG_CONTROLLER") == stringTrue
 }

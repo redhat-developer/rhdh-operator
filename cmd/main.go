@@ -35,6 +35,7 @@ import (
 
 	"github.com/redhat-developer/rhdh-operator/internal/controller"
 	"github.com/redhat-developer/rhdh-operator/pkg/catalog"
+	"github.com/redhat-developer/rhdh-operator/pkg/model"
 	"github.com/redhat-developer/rhdh-operator/pkg/utils"
 
 	configv1 "github.com/openshift/api/config/v1"
@@ -91,10 +92,15 @@ func main() {
 	flag.StringVar(&metricsCertName, "metrics-cert-name", "tls.crt",
 		"The name of the metrics server certificate file.")
 	flag.StringVar(&metricsCertKey, "metrics-cert-key", "tls.key", "The name of the metrics server key file.")
-	flag.BoolVar(&enableCacheLabelFilter, "enable-cache-label-filter", os.Getenv("ENABLE_CACHE_LABEL_FILTER") == "true",
-		"If set, the cache will only store Secrets and ConfigMaps with the label 'rhdh.redhat.com/external-config=true'. This reduces memory consumption. Can also be set via ENABLE_CACHE_LABEL_FILTER env var.")
-	flag.BoolVar(&disableCatalogController, "disable-catalog-controller", os.Getenv("DISABLE_CATALOG_CONTROLLER") == "true",
-		"If set, the DevHubPluginCatalog controller will not be started. Useful for local development. Can also be set via DISABLE_CATALOG_CONTROLLER env var.")
+	flag.BoolVar(&enableCacheLabelFilter, "enable-cache-label-filter",
+		os.Getenv("ENABLE_CACHE_LABEL_FILTER") == "true", //nolint:goconst // not a shared constant
+		"If set, the cache will only store Secrets and ConfigMaps with the label "+
+			"'rhdh.redhat.com/external-config=true'. This reduces memory consumption. "+
+			"Can also be set via ENABLE_CACHE_LABEL_FILTER env var.")
+	flag.BoolVar(&disableCatalogController, "disable-catalog-controller",
+		os.Getenv("DISABLE_CATALOG_CONTROLLER") == "true",
+		"If set, the DevHubPluginCatalog controller will not be started. "+
+			"Useful for local development. Can also be set via DISABLE_CATALOG_CONTROLLER env var.")
 
 	opts := zap.Options{
 		Development: true,
@@ -108,9 +114,7 @@ func main() {
 	ctx, cancel := context.WithCancel(ctrl.SetupSignalHandler())
 	defer cancel()
 
-	if metricsAddr != "0" && !secureMetrics {
-		setupLog.Info("Metrics are served over plaintext HTTP. This is only intended for local development.")
-	}
+	logInsecureSettings(metricsAddr, secureMetrics)
 
 	restConfig := ctrl.GetConfigOrDie()
 
@@ -120,7 +124,8 @@ func main() {
 		os.Exit(1)
 	}
 
-	tlsSecurityProfileSpec, tlsAdherence, tlsConfig, unsupportedCiphers, err := getTLSProfileConfig(ctx, restConfig, plf.IsOpenshift())
+	tlsSecurityProfileSpec, tlsAdherence, tlsConfig,
+		unsupportedCiphers, err := getTLSProfileConfig(ctx, restConfig, plf.IsOpenshift())
 	if err != nil {
 		setupLog.Error(err, "unable to get TLS profile config")
 		os.Exit(1)
@@ -218,6 +223,13 @@ func main() {
 		})
 	}
 
+	pprofAddr := pprofBindAddress()
+	if pprofAddr != "" && pprofAddr != "0" {
+		setupLog.Info("pprof endpoint enabled", "address", pprofAddr)
+	} else {
+		setupLog.Info("pprof endpoint disabled (default)")
+	}
+
 	mgrOpts := ctrl.Options{
 		Scheme:                 scheme,
 		Metrics:                metricsServerOptions,
@@ -225,6 +237,7 @@ func main() {
 		HealthProbeBindAddress: probeAddr,
 		LeaderElection:         enableLeaderElection,
 		LeaderElectionID:       "06bdbdd5.rhdh.redhat.com",
+		PprofBindAddress:       pprofAddr,
 		// LeaderElectionReleaseOnCancel defines if the leader should step down voluntarily
 		// when the Manager ends. This requires the binary to immediately end when the
 		// Manager is stopped, otherwise, this setting is unsafe. Setting this significantly
@@ -409,11 +422,25 @@ func setupTLSProfileWatcher(
 			setupLog.Info("TLS profile changed, shutting down to reload", "old", oldTLSProfileSpec, "new", newTLSProfileSpec)
 			cancel()
 		},
-		OnAdherencePolicyChange: func(_ context.Context, oldTLSAdherencePolicy, newTLSAdherencePolicy configv1.TLSAdherencePolicy) {
-			setupLog.Info("TLS adherence policy changed, shutting down to reload", "old", oldTLSAdherencePolicy, "new", newTLSAdherencePolicy)
+		OnAdherencePolicyChange: func(_ context.Context, oldTLSAdherencePolicy,
+			newTLSAdherencePolicy configv1.TLSAdherencePolicy) {
+			setupLog.Info("TLS adherence policy changed, shutting down to reload",
+				"old", oldTLSAdherencePolicy, "new", newTLSAdherencePolicy)
 			cancel()
 		},
 	}).SetupWithManager(mgr)
+}
+
+// logInsecureSettings reports settings that relax a default safeguard
+func logInsecureSettings(metricsAddr string, secureMetrics bool) {
+	if metricsAddr != "0" && !secureMetrics {
+		setupLog.Info("Metrics are served over plaintext HTTP. This is only intended for local development.")
+	}
+
+	if utils.BoolEnvVar(model.AllowInsecurePackageURLsEnvVar, false) {
+		setupLog.Info("ALLOW_INSECURE_PACKAGE_URLS is enabled: dynamic plugins may be installed from http:// and " +
+			"file: URLs. This is only intended for local development.")
+	}
 }
 
 // getOperatorNamespace returns the namespace the operator is running in
@@ -425,4 +452,8 @@ func getOperatorNamespace() string {
 		return string(data)
 	}
 	return "rhdh-operator"
+}
+
+func pprofBindAddress() string {
+	return os.Getenv("PPROF_BIND_ADDRESS")
 }

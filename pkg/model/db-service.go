@@ -42,7 +42,9 @@ func (b *DbService) GetKey() string {
 	return DbServiceKey
 }
 
-func (b *DbService) addToModel(model *BackstageModel, backstage api.Backstage, config runtime.Object, scheme *runtime.Scheme) error {
+func (b *DbService) addToModel(
+	model *BackstageModel, backstage api.Backstage, config runtime.Object, scheme *runtime.Scheme,
+) error {
 	b.model = model
 
 	// Only set service if localDb is enabled

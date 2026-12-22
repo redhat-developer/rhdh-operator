@@ -52,7 +52,8 @@ func (b *AppConfig) GetKey() string {
 }
 
 // implementation of RuntimeObject interface
-func (b *AppConfig) addToModel(model *BackstageModel, backstage api.Backstage, config runtime.Object, scheme *runtime.Scheme) error {
+func (b *AppConfig) addToModel(model *BackstageModel, backstage api.Backstage,
+	config runtime.Object, scheme *runtime.Scheme) error {
 	b.model = model
 	if config != nil {
 		b.ConfigMaps = config.(*multiobject.MultiObject)
@@ -138,7 +139,9 @@ func (b *AppConfig) updateAndValidate(backstage api.Backstage, scheme *runtime.S
 		}
 
 		// Process ConfigMaps from CR spec
-		if backstage.Spec.Application != nil && backstage.Spec.Application.AppConfig != nil && backstage.Spec.Application.AppConfig.ConfigMaps != nil {
+		if backstage.Spec.Application != nil &&
+			backstage.Spec.Application.AppConfig != nil &&
+			backstage.Spec.Application.AppConfig.ConfigMaps != nil {
 			for _, specCm := range backstage.Spec.Application.AppConfig.ConfigMaps {
 				mp, wSubpath := deployment.mountPath(specCm.MountPath, specCm.Key, backstage.Spec.Application.AppConfig.MountPath)
 				err := updatePodWithAppConfig(deployment, specCm.Name,
@@ -158,11 +161,16 @@ func (b *AppConfig) setMetaInfo(backstage api.Backstage, scheme *runtime.Scheme)
 }
 
 // updatePodWithAppConfig contributes to Volumes, container.VolumeMounts and container.Args
-func updatePodWithAppConfig(bsd *BackstageDeployment, cmName, mountPath, key string, withSubPath bool, cmData []string) error {
+func updatePodWithAppConfig(
+	bsd *BackstageDeployment, cmName, mountPath, key string, withSubPath bool, cmData []string,
+) error {
 
 	// allow only single entry configMap to ensure predictable order in app-config chain
 	if len(cmData) > 1 {
-		return fmt.Errorf("multiple entries (%d) not allowed for app-config ConfigMap: %s; split into separate single-entry ConfigMaps", len(cmData), cmName)
+		return fmt.Errorf(
+			"multiple entries (%d) not allowed for app-config ConfigMap: %s; split into separate single-entry ConfigMaps",
+			len(cmData), cmName,
+		)
 	}
 
 	_ = bsd.mountFilesFrom(containersFilter{}, ConfigMapObjectKind,
@@ -177,7 +185,8 @@ func updatePodWithAppConfig(bsd *BackstageDeployment, cmName, mountPath, key str
 	return nil
 }
 
-// mergePluginConfigs recursively merges src plugin config into dst. Maps are merged deeply, other values are overwritten.
+// mergePluginConfigs recursively merges src plugin config into dst. Maps are merged deeply, other values are
+// overwritten.
 func mergePluginConfigs(dst, src map[string]interface{}) {
 	for k, srcVal := range src {
 		srcMap := toStringKeyedMap(srcVal)

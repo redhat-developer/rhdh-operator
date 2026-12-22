@@ -10,7 +10,11 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
-const unsupportedType = "unsupported type for Deployable object: "
+const (
+	unsupportedType = "unsupported type for Deployable object: "
+	deploymentKind  = "Deployment"
+	statefulSetKind = "StatefulSet"
+)
 
 // Deployable is an interface for Kubernetes objects that can deploy Backstage Pods (Deployment, StatefulSet)
 type Deployable interface {

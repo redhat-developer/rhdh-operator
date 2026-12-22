@@ -45,7 +45,10 @@ func TestDefaultRoute(t *testing.T) {
 	assert.NotNil(t, model.GetRuntimeObject(RouteKey).(*BackstageRoute))
 
 	assert.Equal(t, RouteName(bs.Name), model.GetRuntimeObject(RouteKey).(*BackstageRoute).route.Name)
-	assert.Equal(t, model.GetRuntimeObject(ServiceKey).(*BackstageService).service.Name, model.GetRuntimeObject(RouteKey).(*BackstageRoute).route.Spec.To.Name)
+	assert.Equal(
+		t, model.GetRuntimeObject(ServiceKey).(*BackstageService).service.Name,
+		model.GetRuntimeObject(RouteKey).(*BackstageRoute).route.Spec.To.Name,
+	)
 	// from spec
 	assert.Equal(t, "/default", model.GetRuntimeObject(RouteKey).(*BackstageRoute).route.Spec.Path)
 	// from default
@@ -66,7 +69,7 @@ func TestSpecifiedRoute(t *testing.T) {
 				Route: &api.Route{
 					Enabled: ptr.To(true),
 					Host:    "TestSpecifiedRoute",
-					//TLS:     nil,
+					// TLS:     nil,
 				},
 			},
 		},
@@ -96,7 +99,9 @@ func TestSpecifiedRoute(t *testing.T) {
 	assert.Equal(t, RouteName(bs.Name), model.GetRuntimeObject(RouteKey).(*BackstageRoute).route.Name)
 	assert.Equal(t, bs.Spec.Application.Route.Host, model.GetRuntimeObject(RouteKey).(*BackstageRoute).route.Spec.Host)
 	assert.NotNil(t, model.GetRuntimeObject(RouteKey).(*BackstageRoute).route.Spec.TLS)
-	assert.Equal(t, openshift.TLSTerminationEdge, model.GetRuntimeObject(RouteKey).(*BackstageRoute).route.Spec.TLS.Termination)
+	assert.Equal(
+		t, openshift.TLSTerminationEdge, model.GetRuntimeObject(RouteKey).(*BackstageRoute).route.Spec.TLS.Termination,
+	)
 }
 
 func TestDisabledRoute(t *testing.T) {
@@ -112,7 +117,7 @@ func TestDisabledRoute(t *testing.T) {
 				Route: &api.Route{
 					Enabled: ptr.To(false),
 					Host:    "TestSpecifiedRoute",
-					//TLS:     nil,
+					// TLS:     nil,
 				},
 			},
 		},
@@ -141,8 +146,8 @@ func TestExcludedRoute(t *testing.T) {
 			Name:      "TestSpecifiedRoute",
 			Namespace: "ns123",
 		},
-		//Spec: api.BackstageSpec{ //	//Application: &api.Application{},
-		//},
+		// Spec: api.BackstageSpec{ //	//Application: &api.Application{},
+		// },
 	}
 
 	// With def route config - create default route
@@ -315,10 +320,7 @@ func Test_buildBaseUrl(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			assert.Equalf(
-				t,
-				tt.want,
-				buildBaseUrl(tt.args.model, tt.args.backstage),
-				"buildOpenShiftBaseUrl(%v, %v)",
+				t, tt.want, buildBaseUrl(tt.args.model, tt.args.backstage), "buildOpenShiftBaseUrl(%v, %v)",
 				tt.args.model, tt.args.backstage,
 			)
 		})
@@ -444,15 +446,17 @@ organization:
 					assert.Equal(t, expected, v["backend"].(map[string]any)["cors"].(map[string]any)["origin"].(string))
 				}
 
-				//The other fields defined in the default app-config should still be present
+				// The other fields defined in the default app-config should still be present
 				assert.Equal(t, "My Awesome App",
 					res["my-default-app-config-1.yaml"]["app"].(map[string]any)["title"].(string))
 				assert.NotNil(t, res["my-default-app-config-1.yaml"]["plugin1"].(map[string]any))
 
 				assert.Equal(t, "My Company",
 					res["my-default-app-config-2.yaml"]["organization"].(map[string]any)["name"].(string))
+				backendConfig := res["my-default-app-config-2.yaml"]["backend"].(map[string]any)
 				assert.True(t,
-					res["my-default-app-config-2.yaml"]["backend"].(map[string]any)["auth"].(map[string]any)["dangerouslyDisableDefaultAuthPolicy"].(bool))
+					backendConfig["auth"].(map[string]any)["dangerouslyDisableDefaultAuthPolicy"].(bool),
+				)
 				assert.True(t,
 					res["my-default-app-config-2.yaml"]["backend"].(map[string]any)["cors"].(map[string]any)["credentials"].(bool))
 			},
