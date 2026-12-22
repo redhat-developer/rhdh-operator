@@ -42,7 +42,7 @@ metadata:
     categories: Developer Tools
     certified: "true"
     containerImage: registry.redhat.io/rhdh/rhdh-rhel10-operator:2.1
-    createdAt: "2026-12-15T14:45:41Z"
+    createdAt: "2026-12-22T20:15:12Z"
     description: Red Hat Developer Hub is a Red Hat supported version of Backstage.
       It comes with pre-built plug-ins and configuration settings, supports use of
       an external database, and can help streamline the process of setting up a self-managed
@@ -62,12 +62,12 @@ metadata:
     operators.operatorframework.io/builder: operator-sdk-v1.42.2
     operators.operatorframework.io/project_layout: go.kubebuilder.io/v4
     repository: https://gitlab.cee.redhat.com/rhidp/rhdh/
-    skipRange: '>=1.10.0 <2.1.1'
+    skipRange: '>=1.10.0 <2.1.2'
     support: Red Hat
   labels:
     operatorframework.io/arch.amd64: supported
     operatorframework.io/arch.arm64: supported
-  name: rhdh-operator.v2.1.1
+  name: rhdh-operator.v2.1.2
   namespace: placeholder
 spec:
   apiservicedefinitions: {}
@@ -358,7 +358,7 @@ spec:
                   valueFrom:
                     fieldRef:
                       fieldPath: metadata.namespace
-                image: quay.io/rhdh-community/operator:2.1.1
+                image: quay.io/rhdh-community/operator:2.1.2
                 livenessProbe:
                   httpGet:
                     path: /healthz
@@ -506,4 +506,4 @@ spec:
   - image: quay.io/rhdh-community/rhdh:next-2.1
     name: backstage
   replaces: rhdh-operator.v2.1.0
-  version: 2.1.1
+  version: 2.1.2
