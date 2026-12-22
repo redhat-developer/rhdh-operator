@@ -14,7 +14,7 @@ resources:
 images:
 - name: controller
   newName: quay.io/rhdh-community/operator
-  newTag: 0.10.10
+  newTag: 0.10.11
 
 generatorOptions:
   disableNameSuffixHash: true
