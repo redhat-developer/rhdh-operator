@@ -40,7 +40,7 @@ COPY --from=certs /etc/pki /etc/pki
 COPY --from=builder /opt/app-root/src/plugin-fetch /usr/local/bin/plugin-fetch
 
 # Default environment variables
-ENV INPUT_FILE=/input/packages.txt \
+ENV INPUT_FILE=/input/packages.yaml \
     OUTPUT_DIR=/dynamic-plugins-root \
     PARALLEL=4
 
