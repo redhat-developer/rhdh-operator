@@ -2,19 +2,21 @@
 name: rhdh-operator-eol
 description: >-
   Marks a Red Hat Developer Hub operator release branch end-of-life in
-  redhat-developer/rhdh-operator: runs hack/eol-release.sh, removes the
-  branch from nightly.yaml and nightly-upgrade-test.yaml, appends a Renovate
-  enabled:false rule, and opens a pull request against main. Use for
-  "EOL release-1.9", "end of life release-1.9", "RHIDP-9776",
-  "hack/eol-release.sh", or dropping a release-* line from
-  the operator nightly matrix. Operator nightly and upgrade matrices only.
-compatibility: "This rhdh-operator repository (hack/eol-release.sh at the git root); Python 3.9+; git; gh authenticated as the user who will push workflow YAML."
+  redhat-developer/rhdh-operator: removes the branch from nightly.yaml and
+  nightly-upgrade-test.yaml, appends a Renovate enabled:false rule, removes
+  the one-shot postgresql upgrade workflow when its path involves the
+  branch, and opens a pull request against main. Use for
+  "EOL release-1.9", "end of life release-1.9", "RHIDP-9776", or dropping
+  a release-* line from the operator nightly matrix. Operator nightly and
+  upgrade matrices only.
+compatibility: "This rhdh-operator repository; Python 3.9+; git; gh authenticated as the user who will push workflow YAML."
 ---
 
 # RHDH operator release-branch EOL
 
 Drop one `release-*` branch from `redhat-developer/rhdh-operator` nightly CI
-and Renovate by running that repository's `hack/eol-release.sh`, then opening
+and Renovate by running this repository's
+`.agents/skills/rhdh-operator-eol/scripts/eol_operator.py`, then opening
 a pull request as the signed-in user. GitHub allows that identity to edit
 `.github/workflows`; a GitHub App or bot PAT without the Workflows permission
 cannot.
@@ -30,8 +32,9 @@ at least one `x.y.*` release tag.
 
 Load `workflows/eol-release.md` and follow it end to end. Execute
 `scripts/eol_operator.py` from `.agents/skills/rhdh-operator-eol` in this
-repository. That wrapper normalizes the branch name and runs
-`hack/eol-release.sh` with `--branch`; it never commits, pushes, or opens a
+repository. That script normalizes the branch name, validates it against
+the canonical remote, and edits the CI and Renovate configuration; it
+never commits, pushes, or opens a
 pull request.
 
 ## Boundaries
@@ -57,7 +60,7 @@ retired, not the file-by-file changes; do not invoke a prose editor.
 
 ## Completion
 
-Name the EOL branch, every path `hack/eol-release.sh` updated or removed
+Name the EOL branch, every path `eol_operator.py` updated or removed
 (or that nothing changed), the local
 branch and commit, the pull-request URL from `gh pr create`, and the outcome
 or skipped state of every publication operation.

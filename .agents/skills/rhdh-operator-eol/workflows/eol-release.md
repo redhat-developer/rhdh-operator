@@ -16,7 +16,6 @@ command -v python3 >/dev/null || { echo "python3 is required" >&2; exit 1; }
 command -v gh >/dev/null || { echo "gh is required" >&2; exit 1; }
 gh auth status >/dev/null 2>&1 || { echo "gh must be authenticated as the pushing user" >&2; exit 1; }
 REPO="$(git rev-parse --show-toplevel)"
-test -x "${REPO}/hack/eol-release.sh"
 test -f "${REPO}/.agents/skills/rhdh-operator-eol/scripts/eol_operator.py"
 CANONICAL_REMOTE="${CANONICAL_REMOTE:-}"
 if [[ -z "${CANONICAL_REMOTE}" ]]; then
@@ -33,8 +32,8 @@ case "$(git -C "${REPO}" remote get-url origin)" in
 esac
 ```
 
-Stop when `git` or `python3` is missing, `hack/eol-release.sh` is absent,
-no remote points at `redhat-developer/rhdh-operator`, or `origin` contains
+Stop when `git` or `python3` is missing, no remote points at
+`redhat-developer/rhdh-operator`, or `origin` contains
 `x-access-token`. `origin` may be the canonical repository or a fork of it;
 push must use the user's SSH remote or a user credential that can edit
 workflow files. Do not rewrite `origin` to an App token URL or
@@ -82,18 +81,18 @@ python3 "${SKILL_DIR}/scripts/eol_operator.py" \
   --root "${REPO}" --remote "${CANONICAL_REMOTE}" --branch "${eol_branch}"
 ```
 
-The wrapper prints one JSON object on stdout and the `hack/eol-release.sh`
-log on stderr. Consume the whole JSON object. It names `eol_branch`,
+The script prints one JSON object on stdout and its log on stderr. Consume
+the whole JSON object. It names `eol_branch`,
 `changed`, and `files`. Dry-run performs no fetch, branch, write, commit,
 push, or pull-request operation. Apply the stop rules to this run:
 
-- Stop when the wrapper exits non-zero and prints no JSON: report the
+- Stop when the script exits non-zero and prints no JSON: report the
   error from the log (missing branch, no release tag, or another failure).
 - Stop when `eol_branch` is empty or does not name the requested branch:
   the script output did not parse.
 - Stop when `changed` is false: the matrices already omit that branch.
 - Stop and ask the user when the log contains "would have an empty
-  matrix": `hack/eol-release.sh` left `nightly-upgrade-test.yaml`
+  matrix": `eol_operator.py` left `nightly-upgrade-test.yaml`
   untouched because removing the branch would empty it. Finishing the EOL
   needs a manual decision about that file; do not run `--write` yet.
 
