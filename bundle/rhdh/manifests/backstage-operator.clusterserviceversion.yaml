@@ -62,12 +62,12 @@ metadata:
     operators.operatorframework.io/builder: operator-sdk-v1.42.2
     operators.operatorframework.io/project_layout: go.kubebuilder.io/v4
     repository: https://gitlab.cee.redhat.com/rhidp/rhdh/
-    skipRange: '>=1.10.0 <2.1.1'
+    skipRange: '>=1.10.0 <2.1.2'
     support: Red Hat
   labels:
     operatorframework.io/arch.amd64: supported
     operatorframework.io/arch.arm64: supported
-  name: rhdh-operator.v2.1.1
+  name: rhdh-operator.v2.1.2
   namespace: placeholder
 spec:
   apiservicedefinitions: {}
@@ -506,4 +506,4 @@ spec:
   - image: quay.io/rhdh-community/rhdh:next-2.1
     name: backstage
   replaces: rhdh-operator.v2.1.0
-  version: 2.1.1
+  version: 2.1.2
