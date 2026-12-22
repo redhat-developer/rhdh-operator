@@ -2,11 +2,15 @@
 #
 # Mark a release branch as end-of-life in the CI and Renovate configuration.
 #
-# Given the release tag that just shipped (e.g. 2.1.0), compute the release branch
-# that is now two release tags behind (release-1.9) and remove it from:
+# Given the EOL branch (e.g. release-1.10), remove it from:
 #   - .github/workflows/nightly.yaml                          (nightly matrix)
 #   - .github/workflows/nightly-upgrade-test.yaml             (upgrade paths)
 #   - .github/renovate.json                                   (disable updates)
+#
+# The caller names the branch; no assumption is made about release cadence
+# or how many streams are supported in parallel. The branch must exist on
+# the queried remote (--remote, origin by default), and the stream must
+# have shipped at least one x.y.* release tag.
 #
 # Dry-run by default; pass --write to apply the edits.
 
@@ -24,8 +28,8 @@ cleanup() {
 
 trap cleanup EXIT
 
-TAG=""
-TAGS_FILE=""
+REMOTE="origin"
+BRANCH=""
 WRITE=0
 CHANGED=0
 
@@ -36,14 +40,14 @@ die()  { printf 'error: %s\n' "$*" >&2; exit 2; }
 usage() {
     cat <<'EOF'
 Usage:
-  ./hack/eol-release.sh --tag <release tag> [--write] [--root <dir>] [--tags-file <file>]
+  ./hack/eol-release.sh --branch <release branch> [--write] [--root <dir>]
 
 Options:
-  --tag <x.y.z>     Release tag that just shipped, e.g. 2.1.0 (required)
-  --write           Apply the edits (default: dry-run, prints a diff)
-  --root <dir>      Repository root (default: parent of this script)
-  --tags-file <f>   Read release tags from a file instead of `git tag` (tests)
-  -h, --help        Show this help
+  --branch <release-x.y>   EOL branch, e.g. release-1.10 (required)
+  --remote <name>          Remote to validate against (default: origin)
+  --write                  Apply the edits (default: dry-run, prints a diff)
+  --root <dir>             Repository root (default: parent of this script)
+  -h, --help               Show this help
 EOF
 }
 
@@ -52,43 +56,33 @@ parse_args() {
     while [[ $# -gt 0 ]]; do
         argument="$1"
         case "${argument}" in
-            --tag)       [[ $# -ge 2 ]] || die "--tag needs a value"; TAG="$2"; shift 2 ;;
+            --branch)    [[ $# -ge 2 ]] || die "--branch needs a value"; BRANCH="$2"; shift 2 ;;
+            --remote)    [[ $# -ge 2 ]] || die "--remote needs a value"; REMOTE="$2"; shift 2 ;;
             --root)      [[ $# -ge 2 ]] || die "--root needs a value"; ROOT="$2"; shift 2 ;;
-            --tags-file) [[ $# -ge 2 ]] || die "--tags-file needs a value"; TAGS_FILE="$2"; shift 2 ;;
             --write)     WRITE=1; shift ;;
             --dry-run)   WRITE=0; shift ;;
             -h|--help)   usage; exit 0 ;;
             *) die "unknown argument: ${argument}" ;;
         esac
     done
-    [[ -n "${TAG}" ]] || { usage >&2; die "--tag is required"; }
-    [[ "${TAG}" =~ ^[0-9]+\.[0-9]+\.0$ ]] || die "not a release tag (expected x.y.0): ${TAG}"
+    [[ -n "${BRANCH}" ]] || { usage >&2; die "--branch is required"; }
+    [[ "${BRANCH}" =~ ^release-[0-9]+\.[0-9]+$ ]] || die "not a release branch (expected release-x.y): ${BRANCH}"
     [[ -d "${ROOT}/.github" ]] || die "not a repository root: ${ROOT}"
 }
 
-# Sorted release tags (x.y.0), oldest first.
-release_tags() {
-    local list
-    if [[ -n "${TAGS_FILE}" ]]; then
-        list="$(cat "${TAGS_FILE}")"
-    else
-        list="$(git -C "${ROOT}" tag --list)"
+# The branch must exist on origin, and the stream must have shipped at least
+# one x.y.* release tag. Read-only remote queries; they make no assumption
+# about release cadence or the number of supported streams.
+validate_branch() {
+    local minor="${BRANCH#release-}" refs
+    if ! refs="$(git -C "${ROOT}" ls-remote "${REMOTE}" "refs/heads/${BRANCH}" 2>&1)"; then
+        die "could not query ${REMOTE} branches: ${refs}"
     fi
-    printf '%s\n' "${list}" | grep -E '^[0-9]+\.[0-9]+\.0$' | sort -V || true
-}
-
-# Print the release branch two releases behind the supplied release tag;
-# return 1 when there is not enough history.
-eol_branch_for_tag() {
-    local release_tag="$1" list idx eol_tag
-    list="$(release_tags)"
-    if ! printf '%s\n' "${list}" | grep -qxF -- "${release_tag}"; then
-        die "tag ${release_tag} was not found among the fetched release tags"
+    [[ -n "${refs}" ]] || die "branch ${BRANCH} does not exist on ${REMOTE}"
+    if ! refs="$(git -C "${ROOT}" ls-remote "${REMOTE}" "refs/tags/${minor}.*" 2>&1)"; then
+        die "could not query ${REMOTE} tags: ${refs}"
     fi
-    idx="$(printf '%s\n' "${list}" | grep -nxF -- "${release_tag}" | cut -d: -f1)"
-    (( idx >= 3 )) || return 1
-    eol_tag="$(printf '%s\n' "${list}" | sed -n "$((idx - 2))p")"
-    printf 'release-%s\n' "${eol_tag%.*}"
+    [[ -n "${refs}" ]] || die "no ${minor}.* release tag on ${REMOTE}; ${BRANCH} has not shipped a release"
 }
 
 # Swap $1 for $2, respecting dry-run and recording whether anything changed.
@@ -161,7 +155,8 @@ edit_upgrade_matrix() {
 edit_renovate() {
     local file="$1" branch="$2" tmp
     tmp="${WORK}/renovate.json.new"
-    if grep -qF "\"matchBaseBranches\": [\"${branch}\"]" "${file}"; then
+    # Whitespace-insensitive match: the rule may be single- or multi-line.
+    if tr -d '[:space:]' < "${file}" | grep -qF "[\"${branch}\"]"; then
         log "renovate already disables ${branch}"
         return 0
     fi
@@ -203,34 +198,14 @@ edit_renovate() {
 write_outputs() {
     local eol_branch="$1" changed="$2"
     printf 'EOL_BRANCH=%s\nCHANGED=%s\n' "${eol_branch}" "${changed}"
-    if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
-        {
-            printf 'eol_branch=%s\n' "${eol_branch}"
-            printf 'eol_version=%s\n' "${eol_branch#release-}"
-            printf 'changed=%s\n' "${changed}"
-        } >> "${GITHUB_OUTPUT}"
-    fi
-    if [[ -n "${GITHUB_ENV:-}" ]]; then
-        printf 'TAG=%s\nEOL_BRANCH=%s\n' "${TAG}" "${eol_branch}" >> "${GITHUB_ENV}"
-    fi
 }
 
 main() {
     parse_args "$@"
+    validate_branch
 
-    local eol_branch changed=false rc
-    if eol_branch="$(eol_branch_for_tag "${TAG}")"; then
-        :
-    else
-        rc=$?
-        if (( rc == 1 )); then
-            log "not enough release history to determine EOL branch for ${TAG}; nothing to do"
-            write_outputs "" "false"
-            exit 0
-        fi
-        exit "${rc}"
-    fi
-    log "tag=${TAG} eol=${eol_branch}"
+    local eol_branch="${BRANCH}" changed=false
+    log "eol=${eol_branch}"
 
     edit_nightly_matrix "${ROOT}/.github/workflows/nightly.yaml" "${eol_branch}"
     edit_upgrade_matrix "${ROOT}/.github/workflows/nightly-upgrade-test.yaml" "${eol_branch}"

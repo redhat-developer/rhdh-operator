@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Resolve a release tag or EOL branch, then run rhdh-operator hack/eol-release.sh.
+"""Run rhdh-operator hack/eol-release.sh for one EOL branch.
 
 Never commits, pushes, or opens a pull request. JSON goes to stdout; the
 operator script's log goes to stderr.
@@ -14,11 +14,15 @@ import subprocess
 import sys
 from pathlib import Path
 
-RELEASE_TAG = re.compile(r"^[0-9]+\.[0-9]+\.0$")
 RELEASE_BRANCH = re.compile(r"^release-[0-9]+\.[0-9]+$")
-VERSION = re.compile(r"^[0-9]+\.[0-9]+$")
+BARE_BRANCH_VERSION = re.compile(r"^[0-9]+\.[0-9]+$")
+FULL_VERSION = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+$")
 UPDATE_LINE = re.compile(r"^update\s+(\S+)\s*$")
 KEY_LINE = re.compile(r"^(EOL_BRANCH|CHANGED)=(.*)$")
+
+# UPDATE_LINE and KEY_LINE parse hack/eol-release.sh's log (commit_file,
+# write_outputs). The shell script owns that format; when it changes, update
+# this wrapper to match.
 
 
 def die(message: str, code: int = 2) -> None:
@@ -26,45 +30,16 @@ def die(message: str, code: int = 2) -> None:
     raise SystemExit(code)
 
 
-def version_key(tag: str) -> tuple[int, ...]:
-    return tuple(int(part) for part in tag.split("."))
-
-
-def git_tags(root: Path) -> list[str]:
-    result = subprocess.run(
-        ["git", "-C", str(root), "tag", "--list"],
-        check=False,
-        capture_output=True,
-        text=True,
-    )
-    if result.returncode != 0:
-        die(result.stderr.strip() or f"git tag --list failed in {root}")
-    tags = [line for line in result.stdout.splitlines() if RELEASE_TAG.fullmatch(line)]
-    tags.sort(key=version_key)
-    return tags
-
-
 def normalize_branch(value: str) -> str:
     if RELEASE_BRANCH.fullmatch(value):
         return value
-    if VERSION.fullmatch(value):
+    if BARE_BRANCH_VERSION.fullmatch(value):
         return f"release-{value}"
-    die(f"not a release branch (expected release-x.y): {value}")
-    raise AssertionError(value)
-
-
-def tag_for_branch(root: Path, branch: str) -> str:
-    branch = normalize_branch(branch)
-    eol_tag = f"{branch.removeprefix('release-')}.0"
-    tags = git_tags(root)
-    try:
-        index = tags.index(eol_tag)
-    except ValueError:
-        die(f"{eol_tag} is not a release tag in {root}")
-    trigger_index = index + 2
-    if trigger_index >= len(tags):
-        die(f"not enough release history to EOL {branch}; need a tag two releases after {eol_tag}")
-    return tags[trigger_index]
+    if FULL_VERSION.fullmatch(value):
+        # EOL x.y.z is the same as EOL x.y: every z-stream tag belongs to
+        # the same release-x.y branch.
+        return f"release-{value.rsplit('.', 1)[0]}"
+    die(f"not a release branch (expected release-x.y, x.y, or x.y.z): {value}")
 
 
 def parse_operator_log(log: str) -> tuple[str, bool, list[str]]:
@@ -87,11 +62,19 @@ def parse_operator_log(log: str) -> tuple[str, bool, list[str]]:
     return eol_branch, changed, files
 
 
-def run_operator(root: Path, tag: str, write: bool) -> str:
+def run_operator(root: Path, branch: str, remote: str, write: bool) -> str:
     script = root / "hack" / "eol-release.sh"
     if not script.is_file():
         die(f"missing {script}")
-    command = [str(script), "--tag", tag, "--root", str(root)]
+    command = [
+        str(script),
+        "--branch",
+        branch,
+        "--remote",
+        remote,
+        "--root",
+        str(root),
+    ]
     if write:
         command.append("--write")
     result = subprocess.run(command, check=False, capture_output=True, text=True)
@@ -111,24 +94,25 @@ def run_operator(root: Path, tag: str, write: bool) -> str:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description=(
-            "Resolve a release tag or EOL branch, then run rhdh-operator "
-            "hack/eol-release.sh. Prints one JSON object. Does not commit or push."
+            "Run rhdh-operator hack/eol-release.sh for one EOL branch. "
+            "Prints one JSON object. Does not commit or push."
         )
     )
     parser.add_argument("--root", required=True, help="rhdh-operator repository root")
-    source = parser.add_mutually_exclusive_group(required=True)
-    source.add_argument("--tag", help="release tag that just shipped, e.g. 2.1.0")
-    source.add_argument("--branch", help="EOL branch, e.g. release-1.9 or 1.9")
+    parser.add_argument(
+        "--branch",
+        required=True,
+        help="EOL branch, e.g. release-1.9, 1.9, or 1.9.5",
+    )
+    parser.add_argument(
+        "--remote",
+        default="origin",
+        help="remote to validate against (default: origin)",
+    )
     parser.add_argument(
         "--write",
         action="store_true",
         help="apply the operator script edits (default: dry-run)",
-    )
-    parser.add_argument(
-        "--json",
-        action="store_true",
-        default=True,
-        help=argparse.SUPPRESS,
     )
     return parser
 
@@ -139,20 +123,15 @@ def main(argv: list[str] | None = None) -> int:
     if not (root / ".github").is_dir():
         die(f"not a repository root: {root}")
 
-    if args.tag:
-        if not RELEASE_TAG.fullmatch(args.tag):
-            die(f"not a release tag (expected x.y.0): {args.tag}")
-        tag = args.tag
-    else:
-        tag = tag_for_branch(root, args.branch)
+    branch = normalize_branch(args.branch)
 
-    log = run_operator(root, tag, write=args.write)
+    log = run_operator(root, branch, remote=args.remote, write=args.write)
     eol_branch, changed, files = parse_operator_log(log)
     payload = {
-        "tag": tag,
         "eol_branch": eol_branch,
         "changed": changed,
-        "write": bool(args.write),
+        "remote": args.remote,
+        "write": args.write,
         "root": str(root),
         "files": files,
     }
