@@ -55,6 +55,8 @@ Plugin catalogs are defined using `DevHubPluginCatalog` resources in the operato
 
 **Default Catalog**: The operator automatically includes the default RHDH plugin catalog (`quay.io/rhdh/plugin-catalog-index:<version>`).
 
+**Other namespaces**: A `DevHubPluginCatalog` created outside the operator namespace is ignored - it is never fetched and no status is set on it.
+
 #### Basic Example
 
 ```yaml
@@ -223,8 +225,9 @@ spec:
 | `oci://...{{inherit}}` | Catalog reference | Look up plugin by name, returns full package URL |
 | `oci://...` | Direct link | OCI image reference (no resolution) |
 | `https://...` | Direct link | HTTPS URL to plugin archive |
-| `http://...` | Direct link | HTTP URL to plugin archive |
+| `http://...` | Direct link | HTTP URL to plugin archive (⚠️ blocked by default since v2.2.0) |
 | `./path` | Direct link | Local filesystem path |
+| `file:...` | Direct link | Absolute file path (⚠️ blocked by default since v2.2.0) |
 
 ## Plugin URL References
 

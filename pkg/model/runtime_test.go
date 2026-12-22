@@ -18,14 +18,14 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-//func TestIfEmptyObjectsContainTypeinfo(t *testing.T) {
+// func TestIfEmptyObjectsContainTypeinfo(t *testing.T) {
 //	for _, cfg := range runtimeConfig {
 //		cfg.ObjectFactory.newBackstageObject()
 //		//assert.NotNil(t, Obj.EmptyObject())
 //		// TODO uncomment when Kind is available
 //		//assert.NotEmpty(t, Obj.EmptyObject().GetObjectKind().GroupVersionKind().Kind)
 //	}
-//}
+// }
 
 // NOTE: to make it work locally env var LOCALBIN should point to the directory where default-config folder located
 func TestInitDefaultDeploy(t *testing.T) {
@@ -125,7 +125,9 @@ func TestAddToModel(t *testing.T) {
 	assert.NotNil(t, model.GetRuntimeObjects())
 
 	// With the new map-based API, only objects to be applied are in the map
-	assert.Equal(t, 3, len(model.GetRuntimeObjects()), "Should have 3 objects to apply (deployment + networkpolicy + service)")
+	assert.Equal(
+		t, 3, len(model.GetRuntimeObjects()), "Should have 3 objects to apply (deployment + networkpolicy + service)",
+	)
 
 	// Verify deployment is in the map
 	deployment := model.GetRuntimeObject(DeploymentKey)
@@ -225,7 +227,8 @@ func TestSingleFailedWithMultiDefinition(t *testing.T) {
 
 func TestInvalidObjectKind(t *testing.T) {
 	bs := api.Backstage{}
-	testObj := createBackstageTest(bs).withDefaultConfig(true).addToDefaultConfig("service.yaml", "invalid-service-type.yaml")
+	testObj := createBackstageTest(bs).withDefaultConfig(true).
+		addToDefaultConfig("service.yaml", "invalid-service-type.yaml")
 	_, err := InitObjects(context.TODO(), bs, testObj.externalConfig, platform.Default, testObj.scheme)
 
 	// Error can come from either overlay or default config reading

@@ -41,13 +41,17 @@ func (b *BackstageService) GetKey() string {
 }
 
 // implementation of RuntimeObject interface
-func (b *BackstageService) addToModel(model *BackstageModel, backstage api.Backstage, config runtime.Object, scheme *runtime.Scheme) error {
+func (b *BackstageService) addToModel(
+	model *BackstageModel, backstage api.Backstage, config runtime.Object, scheme *runtime.Scheme,
+) error {
 	b.model = model
 	if config != nil {
 		b.service = config.(*corev1.Service)
 	}
 	if b.service == nil {
-		return fmt.Errorf("backstage Service is not initialized, make sure there is service.yaml in default or raw configuration")
+		return fmt.Errorf(
+			"backstage Service is not initialized, make sure there is service.yaml in default or raw configuration",
+		)
 	}
 	// Service is required, so always add to model
 	model.setRuntimeObject(b)

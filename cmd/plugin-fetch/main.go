@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bufio"
 	"context"
 	"fmt"
 	"os"
@@ -12,26 +11,28 @@ import (
 	"syscall"
 	"time"
 
+	"gopkg.in/yaml.v2"
+
 	"github.com/redhat-developer/rhdh-operator/pkg/fetcher"
 	"github.com/redhat-developer/rhdh-operator/pkg/utils"
 )
 
 // Environment variables
 const (
-	InputFileEnvVar      = "INPUT_FILE"      // Package list file (default: /input/packages.txt)
+	InputFileEnvVar      = "INPUT_FILE"      // Package list file (default: /input/packages.yaml)
 	OutputDirEnvVar      = "OUTPUT_DIR"      // Output directory (default: /dynamic-plugins-root)
 	DockerConfigEnvVar   = "DOCKER_CONFIG"   // Path to dockerconfigjson file
 	CAFileEnvVar         = "CA_FILE"         // Path to CA certificate file
 	InsecureEnvVar       = "INSECURE"        // Enable plain HTTP protocol (true/false). WARNING: Exposes credentials.
-	SkipTLSVerifyEnvVar  = "SKIP_TLS_VERIFY" // Skip TLS certificate verification for HTTPS (true/false)
-	PluginModeEnvVar     = "PLUGIN_MODE"     // Enable plugin mode: validate annotation and extract plugin subdirectory (default: true)
+	SkipTLSVerifyEnvVar  = "SKIP_TLS_VERIFY" // Skip TLS certificate verification for OCI registries (true/false)
+	PluginModeEnvVar     = "PLUGIN_MODE"     // Validate annotation and extract plugin subdirectory (default: true)
 	ParallelEnvVar       = "PARALLEL"        // Number of parallel downloads (default: 4)
 	LockFileEnvVar       = "LOCK_FILE"       // Lock file path (default: OUTPUT_DIR/install-dynamic-plugins.lock)
 	TerminationLogEnvVar = "TERMINATION_LOG" // Kubernetes termination log
 
 	// Catalog index for Extensions UI
 	CatalogIndexImageEnvVar         = "CATALOG_INDEX_IMAGE"          // OCI image containing catalog entities
-	CatalogEntitiesExtractDirEnvVar = "CATALOG_ENTITIES_EXTRACT_DIR" // Where to extract catalog entities (default: /tmp/extensions)
+	CatalogEntitiesExtractDirEnvVar = "CATALOG_ENTITIES_EXTRACT_DIR" // Extract catalog entities (default: /tmp/extensions)
 
 	// NPM configuration
 	SkipIntegrityCheckEnvVar = "SKIP_INTEGRITY_CHECK"  // Skip integrity verification (default: false)
@@ -46,11 +47,48 @@ type Package struct {
 	Integrity string
 }
 
+// buildSecurity maps the transport environment variables onto the two trust domains an
+// install talks to: OCI registries, and the HTTPS/NPM sources a plugin list downloads
+// archives from. A single list routinely mixes them - a private OCI registry alongside
+// public HTTPS archives and npmjs.org - so the settings are deliberately not shared:
+//
+//   - SKIP_TLS_VERIFY applies to OCI only. Turning off verification to reach one
+//     private registry must not also make every public download host's certificate
+//     acceptable. There is no equivalent for HTTPS and NPM: a private host with its own
+//     CA is trusted through CA_FILE, which is the supported route.
+//
+//   - CA_FILE is honoured by both, but applied differently. OCI *replaces* the trust
+//     roots, pinning to the registry's CA, which is the pre-existing behaviour. HTTPS
+//     and NPM *append* to the system pool, because replacing it would make every
+//     public download in a mixed-source install fail verification.
+//
+//   - INSECURE applies to OCI only. NPM requests carry an Authorization bearer token,
+//     so an exception taken out to reach a plain-HTTP registry must not be able to put
+//     that token on the wire in cleartext. Archive and NPM downloads therefore require
+//     HTTPS once a fetch is under way, with no opt-out.
+//
+// None of this blocks plaintext development: a direct http:// package URL is admitted
+// by the operator through ALLOW_INSECURE_PACKAGE_URLS and fetched as declared. What the
+// init container will not do is follow a redirect back to plaintext, or talk to a
+// plaintext NPM registry - separate decisions from admitting the URL itself.
+func buildSecurity(insecureOCI, skipTLSVerifyOCI bool, caCert []byte) (oci, download fetcher.Security) {
+	oci = fetcher.Security{
+		Insecure:      insecureOCI,
+		SkipTLSVerify: skipTLSVerifyOCI,
+		CACert:        caCert,
+	}
+	download = fetcher.Security{
+		CACert:       caCert,
+		AppendCACert: true,
+	}
+	return oci, download
+}
+
 func main() {
 	startTime := time.Now()
 
 	// Read configuration from environment
-	inputFile := utils.StringEnvVar(InputFileEnvVar, "/input/packages.txt")
+	inputFile := utils.StringEnvVar(InputFileEnvVar, "/input/packages.yaml")
 	outputDir := utils.StringEnvVar(OutputDirEnvVar, "/dynamic-plugins-root")
 	dockerConfig := utils.StringEnvVar(DockerConfigEnvVar, "")
 	caFile := utils.StringEnvVar(CAFileEnvVar, "")
@@ -100,21 +138,18 @@ func main() {
 		}
 	}()
 
-	// Build base OCI options (shared by plugins and catalog index)
-	var baseOciOpts []fetcher.OCIOption
-	if insecure {
-		baseOciOpts = append(baseOciOpts, fetcher.WithInsecure())
-	}
-	if skipTLSVerify {
-		baseOciOpts = append(baseOciOpts, fetcher.WithSkipTLSVerify())
-	}
+	var caCert []byte
 	if caFile != "" {
-		caCert, err := os.ReadFile(caFile)
+		var err error
+		caCert, err = os.ReadFile(caFile)
 		if err != nil {
 			fatal(termLog, startTime, "Error reading CA file: %v", err)
 		}
-		baseOciOpts = append(baseOciOpts, fetcher.WithCACert(caCert))
 	}
+	ociSec, downloadSec := buildSecurity(insecure, skipTLSVerify, caCert)
+
+	// Build base OCI options (shared by plugins and catalog index)
+	baseOciOpts := []fetcher.OCIOption{fetcher.WithOCISecurity(ociSec)}
 	if dockerConfig != "" {
 		secret, err := os.ReadFile(dockerConfig)
 		if err != nil {
@@ -147,7 +182,8 @@ func main() {
 	// Create fetcher
 	f := fetcher.New(
 		fetcher.WithOCIOptions(ociOpts...),
-		fetcher.WithNPMOptions(npmOpts...),
+		fetcher.WithHTTPOptions(fetcher.WithHTTPSecurity(downloadSec)),
+		fetcher.WithNPMOptions(append(npmOpts, fetcher.WithNPMSecurity(downloadSec))...),
 	)
 
 	// Read packages from input file
@@ -172,7 +208,7 @@ func main() {
 	// Extract catalog entities for Extensions UI (optional)
 	if catalogIndexImage != "" {
 		fmt.Printf("\n=== Extracting catalog entities for Extensions UI from %s ===\n", catalogIndexImage)
-		if err := extractCatalogEntities(ctx, f, catalogIndexImage, catalogEntitiesDir, baseOciOpts); err != nil {
+		if err := extractCatalogEntities(ctx, catalogIndexImage, catalogEntitiesDir, baseOciOpts); err != nil {
 			fmt.Fprintf(os.Stderr, "WARNING: Failed to extract catalog entities: %v\n", err)
 		}
 	}
@@ -181,7 +217,8 @@ func main() {
 }
 
 // extractCatalogEntities extracts catalog-entities from an OCI image
-func extractCatalogEntities(ctx context.Context, f *fetcher.Fetcher, image, destDir string, ociOpts []fetcher.OCIOption) error {
+func extractCatalogEntities(ctx context.Context,
+	image, destDir string, ociOpts []fetcher.OCIOption) error {
 	// Create OCI fetcher without plugin validation (catalog index is not a plugin)
 	ociFetcher := fetcher.NewOCIFetcher(ociOpts...)
 
@@ -232,33 +269,38 @@ func extractCatalogEntities(ctx context.Context, f *fetcher.Fetcher, image, dest
 	return nil
 }
 
+// packageList is the input file schema. Unknown fields are ignored, so the operator
+// may emit a richer entry than the two fields needed here.
+type packageList struct {
+	Plugins []struct {
+		Package   string `yaml:"package"`
+		Integrity string `yaml:"integrity"`
+	} `yaml:"plugins"`
+}
+
 func readPackages(path string) ([]Package, error) {
-	file, err := os.Open(path)
+	data, err := os.ReadFile(filepath.Clean(path))
 	if err != nil {
 		return nil, err
 	}
-	defer func() { _ = file.Close() }()
+
+	var list packageList
+	if err := yaml.Unmarshal(data, &list); err != nil {
+		return nil, fmt.Errorf("failed to parse %s: %w", path, err)
+	}
 
 	var packages []Package
-	scanner := bufio.NewScanner(file)
-	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
-		// Skip empty lines and comments
-		if line == "" || strings.HasPrefix(line, "#") {
+	for _, p := range list.Plugins {
+		if p.Package == "" {
 			continue
 		}
-		// Handle "url [integrity]" format
-		parts := strings.Fields(line)
-		pkg := Package{URL: parts[0]}
-		if len(parts) > 1 {
-			pkg.Integrity = parts[1]
-		}
-		packages = append(packages, pkg)
+		packages = append(packages, Package{URL: p.Package, Integrity: p.Integrity})
 	}
-	return packages, scanner.Err()
+	return packages, nil
 }
 
-func processParallel(ctx context.Context, f *fetcher.Fetcher, packages []Package, outputDir string, parallel int) error {
+func processParallel(ctx context.Context, f *fetcher.Fetcher, packages []Package,
+	outputDir string, parallel int) error {
 	// Create a cancellable context to abort on first error
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()

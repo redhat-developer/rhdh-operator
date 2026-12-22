@@ -45,7 +45,7 @@ func TestDynamicPluginsValidationFailed(t *testing.T) {
 
 	_, err := InitObjects(context.TODO(), *bs, testObj.externalConfig, platform.Default, testObj.scheme)
 
-	//"failed object validation, reason: failed to find initContainer named install-dynamic-plugins")
+	// "failed object validation, reason: failed to find initContainer named install-dynamic-plugins")
 	assert.Error(t, err)
 
 }
@@ -67,7 +67,7 @@ func TestDynamicPluginsInvalidKeyName(t *testing.T) {
 	_, err := InitObjects(context.TODO(), *bs, testObj.externalConfig, platform.Default, testObj.scheme)
 
 	assert.Error(t, err)
-	//assert.Contains(t, err.Error(), "expects exactly one Data key named 'dynamic-plugins.yaml'")
+	// assert.Contains(t, err.Error(), "expects exactly one Data key named 'dynamic-plugins.yaml'")
 	assert.Contains(t, err.Error(), "dynamic plugin configMap expects 'dynamic-plugins.yaml' Data key")
 
 }
@@ -85,18 +85,18 @@ func TestDefaultDynamicPlugins(t *testing.T) {
 
 	assert.NoError(t, err)
 	assert.NotNil(t, model.GetRuntimeObject(DeploymentKey).(*BackstageDeployment))
-	//dynamic-plugins-root
-	//dynamic-plugins-npmrc
-	//dynamic-plugins-auth
-	//vol-default-dynamic-plugins
+	// dynamic-plugins-root
+	// dynamic-plugins-npmrc
+	// dynamic-plugins-auth
+	// vol-default-dynamic-plugins
 	assert.Equal(t, 4, len(model.GetRuntimeObject(DeploymentKey).(*BackstageDeployment).podSpec().Volumes))
 
 	ic := initContainer(model)
 	assert.NotNil(t, ic)
-	//dynamic-plugins-root
-	//dynamic-plugins-npmrc
-	//dynamic-plugins-auth
-	//vol-default-dynamic-plugins
+	// dynamic-plugins-root
+	// dynamic-plugins-npmrc
+	// dynamic-plugins-auth
+	// vol-default-dynamic-plugins
 	assert.Equal(t, 4, len(ic.VolumeMounts))
 
 	deps, err := model.GetRuntimeObject(DynamicPluginsKey).(*DynamicPlugins).Dependencies()
@@ -126,10 +126,10 @@ func TestDefaultAndSpecifiedDynamicPlugins(t *testing.T) {
 
 	ic := initContainer(model)
 	assert.NotNil(t, ic)
-	//dynamic-plugins-root
-	//dynamic-plugins-npmrc
-	//dynamic-plugins-auth
-	//vol-dplugin
+	// dynamic-plugins-root
+	// dynamic-plugins-npmrc
+	// dynamic-plugins-auth
+	// vol-dplugin
 	assert.Equal(t, 4, len(ic.VolumeMounts))
 	assert.Equal(t, utils.GenerateVolumeNameFromCmOrSecret(DynamicPluginsDefaultName(bs.Name)), ic.VolumeMounts[3].Name)
 
@@ -158,10 +158,10 @@ func TestSpecifiedOnlyDynamicPlugins(t *testing.T) {
 
 	ic := initContainer(model)
 	assert.NotNil(t, ic)
-	//dynamic-plugins-root
-	//dynamic-plugins-npmrc
-	//dynamic-plugins-auth
-	//backstage-dynamic-plugins-{name} (operator-managed ConfigMap with user's data)
+	// dynamic-plugins-root
+	// dynamic-plugins-npmrc
+	// dynamic-plugins-auth
+	// backstage-dynamic-plugins-{name} (operator-managed ConfigMap with user's data)
 	assert.Equal(t, 4, len(ic.VolumeMounts))
 	assert.Equal(t, utils.GenerateVolumeNameFromCmOrSecret(DynamicPluginsDefaultName(bs.Name)), ic.VolumeMounts[3].Name)
 
@@ -173,7 +173,7 @@ func TestSpecifiedOnlyDynamicPlugins(t *testing.T) {
 func TestDynamicPluginsFailOnArbitraryDepl(t *testing.T) {
 
 	bs := testDynamicPluginsBackstage.DeepCopy()
-	//bs.Spec.Application.DynamicPluginsConfigMapName = "dplugin"
+	// bs.Spec.Application.DynamicPluginsConfigMapName = "dplugin"
 
 	testObj := createBackstageTest(*bs).withDefaultConfig(true).
 		addToDefaultConfig("dynamic-plugins.yaml", "raw-dynamic-plugins.yaml")
@@ -267,7 +267,10 @@ func TestCatalogIndexImageFromDefaultConfig(t *testing.T) {
 	assert.Len(t, ic.Env, 2)
 	assert.Equal(t, "NPM_CONFIG_USERCONFIG", ic.Env[0].Name)
 	assert.Equal(t, "CATALOG_INDEX_IMAGE", ic.Env[1].Name)
-	assert.Equal(t, "quay.io/rhdh/plugin-catalog-index:1.9", ic.Env[1].Value, "CATALOG_INDEX_IMAGE should be set from the default config")
+	assert.Equal(
+		t, "quay.io/rhdh/plugin-catalog-index:1.9", ic.Env[1].Value,
+		"CATALOG_INDEX_IMAGE should be set from the default config",
+	)
 }
 
 func TestUnmarshalDynaPluginsConfig(t *testing.T) {
@@ -336,13 +339,13 @@ plugins:
       - ref: "dependency-4"
 `
 
-	//dpWithDeps := &DynamicPlugins{
+	// dpWithDeps := &DynamicPlugins{
 	//	ConfigMap: &corev1.ConfigMap{
 	//		Data: map[string]string{
 	//			DynamicPluginsFile: yamlDataWithDeps,
 	//		},
-	//	},
-	//}
+	//	 },
+	// }
 
 	dpCM := corev1.ConfigMap{
 		Data: map[string]string{
@@ -524,7 +527,11 @@ func TestIsDisabled(t *testing.T) {
 		{"enabled: true", DynaPlugin{Package: "p", Enabled: &true_}, false},
 		{"enabled: false", DynaPlugin{Package: "p", Enabled: &false_}, true},
 		{"enabled takes precedence over disabled", DynaPlugin{Package: "p", Enabled: &true_, Disabled: &true_}, false},
-		{"enabled: false takes precedence over disabled: false", DynaPlugin{Package: "p", Enabled: &false_, Disabled: &false_}, true},
+		{
+			"enabled: false takes precedence over disabled: false",
+			DynaPlugin{Package: "p", Enabled: &false_, Disabled: &false_},
+			true,
+		},
 	}
 
 	for _, tt := range tests {
@@ -874,7 +881,7 @@ func TestConvertInlinePlugins(t *testing.T) {
 }
 
 // TestInlineDynamicPluginsEndToEnd tests the full flow of inline dynamic plugins
-// from CR to packages.txt when OPERATOR_DP_PROCESSING=true
+// from CR to packages.yaml when OPERATOR_DP_PROCESSING=true
 func TestInlineDynamicPluginsEndToEnd(t *testing.T) {
 	// Enable operator DP processing for this test
 	t.Setenv(OperatorDPProcessingEnvVar, "true")
@@ -924,20 +931,23 @@ func TestInlineDynamicPluginsEndToEnd(t *testing.T) {
 	dpObj := model.GetRuntimeObject(DynamicPluginsKey).(*DynamicPlugins)
 	assert.NotNil(t, dpObj)
 
-	// Verify the enabledPluginsCM was created with packages.txt
+	// Verify the enabledPluginsCM was created with packages.yaml
 	assert.NotNil(t, dpObj.enabledPluginsCM, "enabledPluginsCM should be created when OPERATOR_DP_PROCESSING=true")
 	assert.NotNil(t, dpObj.enabledPluginsCM.Data)
 
-	packagesData, ok := dpObj.enabledPluginsCM.Data["packages.txt"]
-	assert.True(t, ok, "packages.txt should exist in enabledPluginsCM")
-	assert.NotEmpty(t, packagesData, "packages.txt should not be empty")
+	packagesData, ok := dpObj.enabledPluginsCM.Data[PackagesFile]
+	assert.True(t, ok, "packages.yaml should exist in enabledPluginsCM")
+	assert.NotEmpty(t, packagesData, "packages.yaml should not be empty")
 
-	// Verify that our inline plugins are in the packages.txt
+	// Verify that our inline plugins are in the packages.yaml
 	// They should be resolved to OCI URLs, not ref://
-	assert.Contains(t, packagesData, "kubernetes", "kubernetes plugin should be in packages.txt (enabled via ref://)")
-	assert.Contains(t, packagesData, "scaffolder-backend-module-github", "scaffolder plugin should be in packages.txt (enabled via ref://)")
-	assert.Contains(t, packagesData, "my-custom-plugin", "custom OCI plugin should be in packages.txt")
-	assert.NotContains(t, packagesData, "techdocs", "techdocs plugin should NOT be in packages.txt (disabled by user)")
+	assert.Contains(t, packagesData, "kubernetes", "kubernetes plugin should be in packages.yaml (enabled via ref://)")
+	assert.Contains(
+		t, packagesData, "scaffolder-backend-module-github",
+		"scaffolder plugin should be in packages.yaml (enabled via ref://)",
+	)
+	assert.Contains(t, packagesData, "my-custom-plugin", "custom OCI plugin should be in packages.yaml")
+	assert.NotContains(t, packagesData, "techdocs", "techdocs plugin should NOT be in packages.yaml (disabled by user)")
 	assert.NotContains(t, packagesData, "ref://", "ref:// URLs should be resolved to OCI URLs")
 
 	// Verify pluginConfig is merged into plugins-appconfig ConfigMap
@@ -1001,21 +1011,33 @@ func TestOperatorModeWithoutDefaultPlugins(t *testing.T) {
 	assert.NoError(t, err, "should successfully initialize with no default dynamic-plugins.yaml")
 	assert.NotNil(t, model)
 
-	// Verify the packages.txt contains only CR-specified plugins
+	// Verify the packages.yaml contains only CR-specified plugins
 	dpObj := model.GetRuntimeObject(DynamicPluginsKey).(*DynamicPlugins)
 	assert.NotNil(t, dpObj)
 	assert.NotNil(t, dpObj.enabledPluginsCM, "enabledPluginsCM should be created")
 
-	packagesData, ok := dpObj.enabledPluginsCM.Data["packages.txt"]
-	assert.True(t, ok, "packages.txt should exist")
-	assert.NotEmpty(t, packagesData, "packages.txt should not be empty")
+	packagesData, ok := dpObj.enabledPluginsCM.Data[PackagesFile]
+	assert.True(t, ok, "packages.yaml should exist")
+	assert.NotEmpty(t, packagesData, "packages.yaml should not be empty")
 
 	// Verify only CR-specified plugins are present
-	assert.Contains(t, packagesData, "my-plugin", "CR-specified OCI plugin should be in packages.txt")
-	assert.Contains(t, packagesData, "another-plugin", "CR-specified URL plugin should be in packages.txt")
+	assert.Contains(t, packagesData, "my-plugin", "CR-specified OCI plugin should be in packages.yaml")
+	assert.Contains(t, packagesData, "another-plugin", "CR-specified URL plugin should be in packages.yaml")
 }
 
-// TestPackagesIntegrity verifies integrity checksums are included in packages.txt
+// parsePackages returns package -> integrity from the generated packages.yaml
+func parsePackages(t *testing.T, data string) map[string]string {
+	t.Helper()
+	var cfg DynaPluginsConfig
+	assert.NoError(t, yaml.Unmarshal([]byte(data), &cfg))
+	out := map[string]string{}
+	for _, p := range cfg.Plugins {
+		out[p.Package] = p.Integrity
+	}
+	return out
+}
+
+// TestPackagesIntegrity verifies integrity checksums are included in packages.yaml
 func TestPackagesIntegrity(t *testing.T) {
 	t.Setenv(OperatorDPProcessingEnvVar, "true")
 
@@ -1031,10 +1053,37 @@ func TestPackagesIntegrity(t *testing.T) {
 	assert.NoError(t, err)
 
 	dpObj := model.GetRuntimeObject(DynamicPluginsKey).(*DynamicPlugins)
-	packagesData := dpObj.enabledPluginsCM.Data["packages.txt"]
+	packages := parsePackages(t, dpObj.enabledPluginsCM.Data[PackagesFile])
 
-	assert.Contains(t, packagesData, "https://example.com/plugin.tgz sha512-abc")
-	assert.Contains(t, packagesData, "@scope/plugin@1.0.0 sha256-xyz")
+	assert.Equal(t, "sha512-abc", packages["https://example.com/plugin.tgz"])
+	assert.Equal(t, "sha256-xyz", packages["@scope/plugin@1.0.0"])
+}
+
+// TestPackagesNoEntryInjection verifies a newline in a field cannot produce an extra
+// entry - the reason packages.yaml is marshalled rather than rendered as text.
+func TestPackagesNoEntryInjection(t *testing.T) {
+	t.Setenv(OperatorDPProcessingEnvVar, "true")
+
+	bs := testDynamicPluginsBackstage.DeepCopy()
+	bs.Spec.Application.DynamicPlugins = []v1alpha5.DynamicPluginConfig{
+		{Package: "https://example.com/plugin.tgz\nfile:/etc/hostname"},
+		{Package: "oci://quay.io/rhdh/clean:1.0", Integrity: "sha512-abc\nfile:/etc/passwd"},
+	}
+
+	testObj := createBackstageTest(*bs).withDefaultConfig(true).
+		addToDefaultConfig("deployment.yaml", "rhdh-deployment.yaml")
+	model, err := InitObjects(context.TODO(), *bs, testObj.externalConfig, platform.Default, testObj.scheme)
+	assert.NoError(t, err)
+
+	dpObj := model.GetRuntimeObject(DynamicPluginsKey).(*DynamicPlugins)
+	packages := parsePackages(t, dpObj.enabledPluginsCM.Data[PackagesFile])
+
+	// Each value stays one entry: the smuggled second line never becomes its own package
+	assert.Len(t, packages, 2)
+	assert.Contains(t, packages, "https://example.com/plugin.tgz\nfile:/etc/hostname")
+	assert.Equal(t, "sha512-abc\nfile:/etc/passwd", packages["oci://quay.io/rhdh/clean:1.0"])
+	assert.NotContains(t, packages, "file:/etc/hostname")
+	assert.NotContains(t, packages, "file:/etc/passwd")
 }
 
 func TestMultiPluginPackageSyntax(t *testing.T) {
@@ -1053,10 +1102,13 @@ func TestMultiPluginPackageSyntax(t *testing.T) {
 	assert.NoError(t, err)
 
 	dpObj := model.GetRuntimeObject(DynamicPluginsKey).(*DynamicPlugins)
-	packagesData := dpObj.enabledPluginsCM.Data["packages.txt"]
+	packages := parsePackages(t, dpObj.enabledPluginsCM.Data[PackagesFile])
 
 	// Verify the "!plugin-a" suffix is preserved (multi-plugin package support)
-	assert.Contains(t, packagesData, "oci://quay.io/rhdh/multi-plugin:1.0!plugin-a", "!plugin-path syntax should be preserved for multi-plugin packages")
+	assert.Contains(
+		t, packages, "oci://quay.io/rhdh/multi-plugin:1.0!plugin-a",
+		"!plugin-path syntax should be preserved for multi-plugin packages",
+	)
 }
 
 func TestDynamicPluginsMutualExclusivity(t *testing.T) {

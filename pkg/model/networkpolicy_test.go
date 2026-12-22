@@ -28,7 +28,9 @@ func TestDefaultNetworkPolicies(t *testing.T) {
 	bs := *networkPolicyTestBackstage.DeepCopy()
 	testObj := createBackstageTest(bs).withDefaultConfig(true).withLocalDb(true)
 
-	model, err := InitObjects(context.TODO(), testObj.backstage, testObj.externalConfig, platform.OpenShift, testObj.scheme)
+	model, err := InitObjects(
+		context.TODO(), testObj.backstage, testObj.externalConfig, platform.OpenShift, testObj.scheme,
+	)
 	assert.NoError(t, err)
 	assert.NotNil(t, model)
 
@@ -59,7 +61,9 @@ func TestNetworkPoliciesWithoutLocalDb(t *testing.T) {
 	bs := *networkPolicyTestBackstage.DeepCopy()
 	testObj := createBackstageTest(bs).withDefaultConfig(true).withLocalDb(false)
 
-	model, err := InitObjects(context.TODO(), testObj.backstage, testObj.externalConfig, platform.OpenShift, testObj.scheme)
+	model, err := InitObjects(
+		context.TODO(), testObj.backstage, testObj.externalConfig, platform.OpenShift, testObj.scheme,
+	)
 	assert.NoError(t, err)
 
 	obj := model.GetRuntimeObject(NetworkPolicyKey)
@@ -105,7 +109,9 @@ func TestNetworkPolicyPodSelectors(t *testing.T) {
 	bs := *networkPolicyTestBackstage.DeepCopy()
 	testObj := createBackstageTest(bs).withDefaultConfig(true).withLocalDb(true)
 
-	model, err := InitObjects(context.TODO(), testObj.backstage, testObj.externalConfig, platform.OpenShift, testObj.scheme)
+	model, err := InitObjects(
+		context.TODO(), testObj.backstage, testObj.externalConfig, platform.OpenShift, testObj.scheme,
+	)
 	assert.NoError(t, err)
 
 	mo := model.GetRuntimeObject(NetworkPolicyKey).Object().(*multiobject.MultiObject)
@@ -136,7 +142,9 @@ func TestNetworkPolicyNaming(t *testing.T) {
 	bs := *networkPolicyTestBackstage.DeepCopy()
 	testObj := createBackstageTest(bs).withDefaultConfig(true).withLocalDb(true)
 
-	model, err := InitObjects(context.TODO(), testObj.backstage, testObj.externalConfig, platform.OpenShift, testObj.scheme)
+	model, err := InitObjects(
+		context.TODO(), testObj.backstage, testObj.externalConfig, platform.OpenShift, testObj.scheme,
+	)
 	assert.NoError(t, err)
 
 	mo := model.GetRuntimeObject(NetworkPolicyKey).Object().(*multiobject.MultiObject)
@@ -177,7 +185,10 @@ func TestNetworkPolicyRouterIngressOnOpenShift(t *testing.T) {
 	assert.Len(t, routerPolicy.Spec.Ingress, 1)
 	assert.Len(t, routerPolicy.Spec.Ingress[0].From, 1)
 	assert.NotNil(t, routerPolicy.Spec.Ingress[0].From[0].NamespaceSelector)
-	assert.Equal(t, "", routerPolicy.Spec.Ingress[0].From[0].NamespaceSelector.MatchLabels["policy-group.network.openshift.io/ingress"])
+	assert.Equal(
+		t, "",
+		routerPolicy.Spec.Ingress[0].From[0].NamespaceSelector.MatchLabels["policy-group.network.openshift.io/ingress"],
+	)
 }
 
 func TestNetworkPolicyRouterIngressOnKubernetes(t *testing.T) {
@@ -214,7 +225,9 @@ func TestNetworkPolicyFlavourMergePreservesNamespaceWidePodSelector(t *testing.T
 	}
 	testObj := createBackstageTest(bs).withConfigPath("./testdata/testflavours").withLocalDb(false)
 
-	model, err := InitObjects(context.TODO(), testObj.backstage, testObj.externalConfig, platform.OpenShift, testObj.scheme)
+	model, err := InitObjects(
+		context.TODO(), testObj.backstage, testObj.externalConfig, platform.OpenShift, testObj.scheme,
+	)
 	assert.NoError(t, err)
 
 	obj := model.GetRuntimeObject(NetworkPolicyKey)
@@ -242,7 +255,8 @@ func TestNetworkPolicyFlavourMergePreservesNamespaceWidePodSelector(t *testing.T
 
 func TestNetworkPolicyWithOverlay(t *testing.T) {
 	bs := *networkPolicyTestBackstage.DeepCopy()
-	testObj := createBackstageTest(bs).withDefaultConfig(true).addToDefaultConfig("networkpolicy.yaml", "raw-networkpolicy.yaml")
+	testObj := createBackstageTest(bs).withDefaultConfig(true).
+		addToDefaultConfig("networkpolicy.yaml", "raw-networkpolicy.yaml")
 
 	model, err := InitObjects(context.TODO(), bs, testObj.externalConfig, platform.OpenShift, testObj.scheme)
 	assert.NoError(t, err)
@@ -269,7 +283,9 @@ func TestOrchestratorNetworkPolicies(t *testing.T) {
 	}
 	testObj := createBackstageTest(bs).withLocalDb(true)
 
-	model, err := InitObjects(context.TODO(), testObj.backstage, testObj.externalConfig, platform.OpenShift, testObj.scheme)
+	model, err := InitObjects(
+		context.TODO(), testObj.backstage, testObj.externalConfig, platform.OpenShift, testObj.scheme,
+	)
 	require.NoError(t, err)
 
 	backendLabel := utils.BackstageAppLabelValue(bs.Name)
