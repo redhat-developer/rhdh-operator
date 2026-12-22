@@ -12,6 +12,10 @@
 # the queried remote (--remote, origin by default), and the stream must
 # have shipped at least one x.y.* release tag.
 #
+# When .github/workflows/nightly-postgresql-upgrade-test.yaml tests an
+# upgrade path that involves the EOL branch, the whole workflow file is
+# removed: it exists to test exactly that one path.
+#
 # Dry-run by default; pass --write to apply the edits.
 
 set -euo pipefail
@@ -195,6 +199,21 @@ edit_renovate() {
     commit_file "${file}" "${tmp}"
 }
 
+# The postgresql upgrade workflow tests exactly one upgrade path. When
+# either of its branches reaches EOL, the whole file goes.
+remove_postgresql_workflow() {
+    local file="${ROOT}/.github/workflows/nightly-postgresql-upgrade-test.yaml" branch="$1"
+    [[ -f "${file}" ]] || return 0
+    if ! grep -qE "^[[:space:]]*(-[[:space:]]*)?(from|to)_branch:[[:space:]]*${branch}[[:space:]]*$" "${file}"; then
+        return 0
+    fi
+    if (( WRITE )); then
+        rm "${file}"
+    fi
+    CHANGED=1
+    log "remove     .github/workflows/nightly-postgresql-upgrade-test.yaml"
+}
+
 write_outputs() {
     local eol_branch="$1" changed="$2"
     printf 'EOL_BRANCH=%s\nCHANGED=%s\n' "${eol_branch}" "${changed}"
@@ -210,6 +229,7 @@ main() {
     edit_nightly_matrix "${ROOT}/.github/workflows/nightly.yaml" "${eol_branch}"
     edit_upgrade_matrix "${ROOT}/.github/workflows/nightly-upgrade-test.yaml" "${eol_branch}"
     edit_renovate "${ROOT}/.github/renovate.json" "${eol_branch}"
+    remove_postgresql_workflow "${eol_branch}"
 
     (( CHANGED )) && changed=true
     if [[ "${changed}" == "false" ]]; then

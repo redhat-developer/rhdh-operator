@@ -18,11 +18,12 @@ RELEASE_BRANCH = re.compile(r"^release-[0-9]+\.[0-9]+$")
 BARE_BRANCH_VERSION = re.compile(r"^[0-9]+\.[0-9]+$")
 FULL_VERSION = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+$")
 UPDATE_LINE = re.compile(r"^update\s+(\S+)\s*$")
+REMOVE_LINE = re.compile(r"^remove\s+(\S+)\s*$")
 KEY_LINE = re.compile(r"^(EOL_BRANCH|CHANGED)=(.*)$")
 
-# UPDATE_LINE and KEY_LINE parse hack/eol-release.sh's log (commit_file,
-# write_outputs). The shell script owns that format; when it changes, update
-# this wrapper to match.
+# UPDATE_LINE, REMOVE_LINE, and KEY_LINE parse hack/eol-release.sh's log
+# (commit_file, remove_postgresql_workflow, write_outputs). The shell
+# script owns that format; when it changes, update this wrapper to match.
 
 
 def die(message: str, code: int = 2) -> None:
@@ -50,6 +51,10 @@ def parse_operator_log(log: str) -> tuple[str, bool, list[str]]:
         update = UPDATE_LINE.match(line)
         if update:
             files.append(update.group(1))
+            continue
+        remove = REMOVE_LINE.match(line)
+        if remove:
+            files.append(remove.group(1))
             continue
         key = KEY_LINE.match(line)
         if not key:

@@ -106,22 +106,18 @@ push, or pull-request operation. Apply the stop rules to this run:
 python3 "${SKILL_DIR}/scripts/eol_operator.py" \
   --root "${REPO}" --remote "${CANONICAL_REMOTE}" --branch "${eol_branch}" --write
 git -C "${REPO}" diff --check
-git -C "${REPO}" diff -- \
-  .github/workflows/nightly.yaml \
-  .github/workflows/nightly-upgrade-test.yaml \
-  .github/renovate.json
+git -C "${REPO}" diff -- .github/workflows .github/renovate.json
 ```
 
-`--write` edits only those files. It never stages, commits, fetches, pushes,
-or calls `gh`. Show the JSON and the diff before any publication plan.
+`--write` edits only those files, and removes
+`nightly-postgresql-upgrade-test.yaml` when that workflow's upgrade path
+involves the EOL branch: it exists to test exactly one path, and dies with
+it. The removal appears in the JSON `files` list. The script never stages,
+commits, fetches, pushes, or calls `gh`. Show the JSON and the diff before
+any publication plan.
 
-`hack/eol-release.sh` never edits `nightly-postgresql-upgrade-test.yaml`.
-Check that file for the EOL branch after the `--write` run and edit it by
-hand when it appears; PR #4044 left that removal to a manual change.
-
-The user's request to EOL this branch authorizes the local review branch,
-those named file edits after the dry run, and the manual
-`nightly-postgresql-upgrade-test.yaml` edit.
+The user's request to EOL this branch authorizes the local review branch
+and those named file edits and removals after the dry run.
 
 ## 4. Build the fixed pull-request payload
 
@@ -151,8 +147,7 @@ request edits workflow YAML and always needs a human review before merge, and
 this skill never adds `lgtm` or `approved`; that review is the safety
 boundary.
 
-Commit the paths in the JSON `files` list, plus the manual
-`nightly-postgresql-upgrade-test.yaml` edit when it was needed: `git add --
+Commit the paths in the JSON `files` list, removals included: `git add --
 <paths>`, then `git commit` with the title as the subject and the
 `Assisted-By:` trailer. Verify with `git show --stat --oneline HEAD`.
 
@@ -175,9 +170,8 @@ request uncreated.
 
 ## 6. Report
 
-Report the EOL branch, changed paths, local commit SHA, pull-request URL,
-and the outcome of every publication operation. Also report whether
-`nightly-postgresql-upgrade-test.yaml` referenced the EOL branch and what
-became of the manual edit. When the push or the pull request failed, state
-that nothing was pushed and no pull request was opened. The EOL branch in
-the operator repository is not deleted by this skill.
+Report the EOL branch, changed and removed paths, local commit SHA,
+pull-request URL, and the outcome of every publication operation. When the
+push or the pull request failed, state that nothing was pushed and no pull
+request was opened. The EOL branch in the operator repository is not
+deleted by this skill.

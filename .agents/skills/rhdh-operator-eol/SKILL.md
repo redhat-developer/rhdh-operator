@@ -57,9 +57,8 @@ request always needs a human review before merge, and this skill never adds
 
 ## Completion
 
-Name the EOL branch, every path `hack/eol-release.sh` updated
-(or that nothing changed), whether `nightly-postgresql-upgrade-test.yaml`
-referenced the EOL branch and the outcome of its manual edit, the local
+Name the EOL branch, every path `hack/eol-release.sh` updated or removed
+(or that nothing changed), the local
 branch and commit, the pull-request URL from `gh pr create`, and the outcome
 or skipped state of every publication operation.
 Report explicitly when nothing was pushed. The branch itself is not deleted.
