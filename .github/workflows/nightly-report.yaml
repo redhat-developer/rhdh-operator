@@ -16,7 +16,9 @@ on:
                 type: boolean
                 default: false
             repo:
-                description: "The repository to report on, defaults to this repo"
+                description: >-
+                  Optional owner/name filter (e.g. redhat-developer/rhdh-chart).
+                  Leave empty to report every repo listed in .github/nightly-report.json.
                 type: string
                 default: ""
 
@@ -31,7 +33,7 @@ concurrency:
 jobs:
     report:
         runs-on: ubuntu-latest
-        timeout-minutes: 10
+        timeout-minutes: 20
         steps:
             - name: Check out config and script
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -44,7 +46,7 @@ jobs:
             - name: Build and post slack report
               env:
                 GH_TOKEN: ${{ github.token }}
-                REPO: ${{ inputs.repo || github.repository }}
+                REPO: ${{ inputs.repo }}
                 CONFIG: .github/nightly-report.json
                 SLACK_WEBHOOK_URL: ${{ secrets.RHDH_NIGHTLY_WEBHOOK }}
                 DRY_RUN: ${{ inputs.dry_run }}

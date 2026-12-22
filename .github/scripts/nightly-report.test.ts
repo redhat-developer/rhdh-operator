@@ -4,6 +4,7 @@ import {
   computeStreak,
   buildWorkflowBlocks,
   buildDigestPayload,
+  isStaleSchedule,
 } from './nightly-report.ts';
 
 describe('computeStreak', () => {
@@ -90,5 +91,17 @@ describe('buildDigestPayload', () => {
     const p = buildDigestPayload('rhdh-chart', '2026-12-16', [], 0);
     assert.match(p.text, /🟢/);
     assert.match(p.text, /all nightlies green/);
+  });
+});
+
+describe('isStaleSchedule', () => {
+  it('treats a run older than 14 days as stale', () => {
+    const now = Date.parse('2026-12-21T12:00:00Z');
+    assert.equal(isStaleSchedule('2026-11-01T00:00:00Z', now), true);
+  });
+
+  it('treats a recent run as not stale', () => {
+    const now = Date.parse('2026-12-21T12:00:00Z');
+    assert.equal(isStaleSchedule('2026-12-20T00:00:00Z', now), false);
   });
 });
