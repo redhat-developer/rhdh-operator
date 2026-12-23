@@ -54,7 +54,7 @@ var _ = When("create backstage PVCs configured", func() {
 		ctx = context.Background()
 		ns = createNamespace(ctx)
 		scName = "my-pvctest-storage"
-		pvName = fmt.Sprintf("testpv-%d-%s", GinkgoParallelProcess(), randString(5))
+		pvName = fmt.Sprintf("testpv-%d-%s", GinkgoParallelProcess(), randString())
 	})
 
 	AfterEach(func() {
@@ -82,9 +82,15 @@ var _ = When("create backstage PVCs configured", func() {
 		Eventually(func(g Gomega) {
 
 			pvc := &corev1.PersistentVolumeClaim{}
-			err := k8sClient.Get(ctx, types.NamespacedName{Namespace: ns, Name: model.DefaultMultiObjectName("pvcs", backstageName, "myclaim1")}, pvc)
+			err := k8sClient.Get(
+				ctx, types.NamespacedName{Namespace: ns, Name: model.DefaultMultiObjectName("pvcs", backstageName, "myclaim1")},
+				pvc,
+			)
 			g.Expect(err).ShouldNot(HaveOccurred())
-			err = k8sClient.Get(ctx, types.NamespacedName{Namespace: ns, Name: model.DefaultMultiObjectName("pvcs", backstageName, "myclaim2")}, pvc)
+			err = k8sClient.Get(
+				ctx, types.NamespacedName{Namespace: ns, Name: model.DefaultMultiObjectName("pvcs", backstageName, "myclaim2")},
+				pvc,
+			)
 			g.Expect(err).ShouldNot(HaveOccurred())
 
 			// check if PVC is bound
@@ -109,7 +115,9 @@ var _ = When("create backstage PVCs configured", func() {
 			g.Expect("/mnt/rhdh-vol2").To(BeMountedToContainer(backstageContainer(bpod.Spec)))
 
 			// check if mounted directory is there
-			_, _, err = executeRemoteCommand(ctx, ns, bpod.Name, backstageContainer(bpod.Spec).Name, fmt.Sprintf("test -d %s", path1))
+			_, _, err = executeRemoteCommand(
+				ctx, ns, bpod.Name, backstageContainer(bpod.Spec).Name, fmt.Sprintf("test -d %s", path1),
+			)
 			g.Expect(err).ShouldNot(HaveOccurred())
 
 		}, 5*time.Minute, time.Second).Should(Succeed(), controllerMessage())
@@ -121,7 +129,7 @@ var _ = When("create backstage PVCs configured", func() {
 			Skip("Skipped for not real cluster")
 		}
 
-		//Precreate StorageClass
+		// Precreate StorageClass
 		sc := storagev1.StorageClass{
 			ObjectMeta: metav1.ObjectMeta{
 				Name: scName,
@@ -156,7 +164,7 @@ var _ = When("create backstage PVCs configured", func() {
 		err = k8sClient.Create(ctx, &pv)
 		Expect(err).ShouldNot(HaveOccurred())
 
-		//Add PVC to Backstage CR configuration
+		// Add PVC to Backstage CR configuration
 		pvcCm := generateConfigMap(ctx, k8sClient, "pvc-conf", ns,
 			map[string]string{"pvcs.yaml": readTestYamlFile("raw-pvcs2.yaml")}, nil, nil)
 
@@ -169,7 +177,10 @@ var _ = When("create backstage PVCs configured", func() {
 		Eventually(func(g Gomega) {
 
 			pvc := &corev1.PersistentVolumeClaim{}
-			err := k8sClient.Get(ctx, types.NamespacedName{Namespace: ns, Name: model.DefaultMultiObjectName("pvcs", backstageName, "myclaim1")}, pvc)
+			err := k8sClient.Get(
+				ctx, types.NamespacedName{Namespace: ns, Name: model.DefaultMultiObjectName("pvcs", backstageName, "myclaim1")},
+				pvc,
+			)
 			g.Expect(err).ShouldNot(HaveOccurred())
 
 			// check if PVC is bound to precreated PV
@@ -182,7 +193,8 @@ var _ = When("create backstage PVCs configured", func() {
 			depl, err := backstageDeployment(ctx, k8sClient, ns, backstageName)
 			g.Expect(err).ShouldNot(HaveOccurred())
 			path := "/mnt/rhdh-vol1"
-			//filepath.Join(model.DefaultMountDir, utils.ToRFC1123Label(model.DefaultMultiObjectName("pvcs", backstageName, "myclaim1")))
+			// filepath.Join(model.DefaultMountDir, utils.ToRFC1123Label(model.DefaultMultiObjectName("pvcs", backstageName,
+			// "myclaim1")))
 			g.Expect(path).To(BeMountedToContainer(backstageContainer(*depl.PodSpec())))
 			g.Expect(utils.ToRFC1123Label(model.DefaultMultiObjectName("pvcs", backstageName, "myclaim1"))).
 				To(BeAddedAsVolumeToPodSpec(*depl.PodSpec()))
@@ -191,7 +203,9 @@ var _ = When("create backstage PVCs configured", func() {
 			g.Expect(err).ShouldNot(HaveOccurred())
 
 			// check if mounted directory is there
-			_, _, err = executeRemoteCommand(ctx, ns, pod.Name, backstageContainer(*depl.PodSpec()).Name, fmt.Sprintf("test -d %s", path))
+			_, _, err = executeRemoteCommand(
+				ctx, ns, pod.Name, backstageContainer(*depl.PodSpec()).Name, fmt.Sprintf("test -d %s", path),
+			)
 			g.Expect(err).ShouldNot(HaveOccurred())
 
 		}, 5*time.Minute, time.Second).Should(Succeed(), controllerMessage())
@@ -267,9 +281,15 @@ var _ = When("create backstage PVCs configured", func() {
 		Eventually(func(g Gomega) {
 
 			pvc := &corev1.PersistentVolumeClaim{}
-			err := k8sClient.Get(ctx, types.NamespacedName{Namespace: ns, Name: model.DefaultMultiObjectName("pvcs", backstageName, "myclaim1")}, pvc)
+			err := k8sClient.Get(
+				ctx, types.NamespacedName{Namespace: ns, Name: model.DefaultMultiObjectName("pvcs", backstageName, "myclaim1")},
+				pvc,
+			)
 			g.Expect(err).ShouldNot(HaveOccurred())
-			err = k8sClient.Get(ctx, types.NamespacedName{Namespace: ns, Name: model.DefaultMultiObjectName("pvcs", backstageName, "myclaim2")}, pvc)
+			err = k8sClient.Get(
+				ctx, types.NamespacedName{Namespace: ns, Name: model.DefaultMultiObjectName("pvcs", backstageName, "myclaim2")},
+				pvc,
+			)
 			g.Expect(err).ShouldNot(HaveOccurred())
 			err = k8sClient.Get(ctx, types.NamespacedName{Namespace: ns, Name: "my-pvc1"}, pvc)
 			g.Expect(err).ShouldNot(HaveOccurred())
@@ -292,9 +312,13 @@ var _ = When("create backstage PVCs configured", func() {
 			g.Expect(err).ShouldNot(HaveOccurred())
 
 			// check if mounted directory is there
-			_, _, err = executeRemoteCommand(ctx, ns, pod.Name, backstageContainer(*depl.PodSpec()).Name, fmt.Sprintf("test -d %s", path))
+			_, _, err = executeRemoteCommand(
+				ctx, ns, pod.Name, backstageContainer(*depl.PodSpec()).Name, fmt.Sprintf("test -d %s", path),
+			)
 			g.Expect(err).ShouldNot(HaveOccurred())
-			_, _, err = executeRemoteCommand(ctx, ns, pod.Name, backstageContainer(*depl.PodSpec()).Name, fmt.Sprintf("test -d %s", path2))
+			_, _, err = executeRemoteCommand(
+				ctx, ns, pod.Name, backstageContainer(*depl.PodSpec()).Name, fmt.Sprintf("test -d %s", path2),
+			)
 			g.Expect(err).ShouldNot(HaveOccurred())
 
 		}, 5*time.Minute, time.Second).Should(Succeed(), controllerMessage())

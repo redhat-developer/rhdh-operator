@@ -18,9 +18,9 @@ type DeploymentObj struct {
 
 func (d *DeploymentObj) ConvertTo(kind string) (Deployable, error) {
 	switch kind {
-	case "StatefulSet":
+	case statefulSetKind:
 		return CreateDeployable(toStatefulSet(d.Obj))
-	case "Deployment":
+	case deploymentKind:
 		return d, nil
 	}
 	return nil, errors.New(unsupportedType + kind)
@@ -61,7 +61,7 @@ func toStatefulSet(dep *appv1.Deployment) *appv1.StatefulSet {
 	ss := &appv1.StatefulSet{
 		TypeMeta: metav1.TypeMeta{
 			APIVersion: "apps/v1",
-			Kind:       "StatefulSet",
+			Kind:       statefulSetKind,
 		},
 		ObjectMeta: *dep.ObjectMeta.DeepCopy(),
 		Spec: appv1.StatefulSetSpec{

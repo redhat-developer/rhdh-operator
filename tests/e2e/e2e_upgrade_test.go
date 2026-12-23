@@ -172,7 +172,9 @@ metadata:
 })
 
 func waitForOperatorRollout() {
-	cmd := exec.Command(helper.GetPlatformTool(), "-n", _namespace, "rollout", "status", "deployment/rhdh-operator", "--timeout=5m")
+	cmd := exec.Command(
+		helper.GetPlatformTool(), "-n", _namespace, "rollout", "status", "deployment/rhdh-operator", "--timeout=5m",
+	)
 	_, err := helper.Run(cmd)
 	ExpectWithOffset(1, err).NotTo(HaveOccurred())
 

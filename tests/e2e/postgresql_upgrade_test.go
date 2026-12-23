@@ -194,7 +194,8 @@ func completePostgresqlUpgrade(namespace, crName string, state *postgresqlUpgrad
 	By("restoring the PostgreSQL 15 dump into PostgreSQL 18")
 	restorePostgresql(namespace, postgresPod, state.dumpPath)
 	restoredDatabases := postgresqlDatabases(namespace, postgresPod)
-	Expect(restoredDatabases).To(Equal(state.databases), "restored database names, encodings, and locales must match the source")
+	Expect(restoredDatabases).To(
+		Equal(state.databases), "restored database names, encodings, and locales must match the source")
 	logPostgresqlUpgradeCheckpoint("database-locales-verified", fmt.Sprintf("databases=%d", len(restoredDatabases)))
 	expectNoPostgresqlCollationMismatches(namespace, postgresPod)
 	Expect(queryPostgresqlUpgradeProof(namespace, postgresPod)).To(Equal(postgresqlProofValue))
@@ -215,7 +216,8 @@ func waitForPostgresql(namespace, crName, imageSubstring, versionPrefix string) 
 
 	Eventually(func(g Gomega) {
 		out, err := helper.Run(exec.Command(helper.GetPlatformTool(), "-n", namespace, "get", "pods", "-l", label,
-			"-o", "go-template={{ range .items }}{{ if not .metadata.deletionTimestamp }}{{ .metadata.name }}{{ \"\\n\" }}{{ end }}{{ end }}"))
+			"-o", "go-template={{ range .items }}{{ if not .metadata.deletionTimestamp }}"+
+				"{{ .metadata.name }}{{ \"\\n\" }}{{ end }}{{ end }}"))
 		g.Expect(err).NotTo(HaveOccurred())
 		podNames := helper.GetNonEmptyLines(string(out))
 		g.Expect(podNames).To(HaveLen(1))
@@ -313,7 +315,8 @@ func validatePostgresqlRestoreErrors(stderr string) error {
 	errorLines := make([]string, 0)
 	for _, line := range strings.Split(stderr, "\n") {
 		lowerLine := strings.ToLower(line)
-		if strings.Contains(line, "ERROR:") || strings.Contains(line, "FATAL:") || strings.Contains(lowerLine, "psql: error:") {
+		if strings.Contains(line, "ERROR:") || strings.Contains(line, "FATAL:") ||
+			strings.Contains(lowerLine, "psql: error:") {
 			errorLines = append(errorLines, strings.TrimSpace(line))
 		}
 	}
@@ -352,10 +355,13 @@ FROM (
 func expectNoPostgresqlCollationMismatches(namespace, podName string) {
 	out, err := helper.Run(postgresqlSQLCommand(namespace, podName, "postgres",
 		"-tA", "-v", "ON_ERROR_STOP=1", "-c",
-		"SELECT datname FROM pg_database WHERE datallowconn AND datcollversion IS DISTINCT FROM pg_database_collation_actual_version(oid) ORDER BY datname;"))
+		"SELECT datname FROM pg_database WHERE datallowconn "+
+			"AND datcollversion IS DISTINCT FROM pg_database_collation_actual_version(oid) "+
+			"ORDER BY datname;"))
 	Expect(err).NotTo(HaveOccurred())
 	Expect(helper.GetNonEmptyLines(string(out))).To(BeEmpty(),
-		"databases with a collation version mismatch; rebuild affected indexes, then run ALTER DATABASE ... REFRESH COLLATION VERSION")
+		"databases with a collation version mismatch; rebuild affected indexes, "+
+			"then run ALTER DATABASE ... REFRESH COLLATION VERSION")
 	logPostgresqlUpgradeCheckpoint("collations-verified")
 }
 
@@ -418,7 +424,8 @@ func readyPodUID(namespace, label string) string {
 	var uid string
 	Eventually(func(g Gomega) {
 		out, err := helper.Run(exec.Command(helper.GetPlatformTool(), "-n", namespace, "get", "pods", "-l", label,
-			"-o", `jsonpath={range .items[?(@.status.phase=="Running")]}{.metadata.uid}{" "}{.status.conditions[?(@.type=="Ready")].status}{"\n"}{end}`))
+			"-o", `jsonpath={range .items[?(@.status.phase=="Running")]}`+
+				`{.metadata.uid}{" "}{.status.conditions[?(@.type=="Ready")].status}{"\n"}{end}`))
 		g.Expect(err).NotTo(HaveOccurred())
 		lines := helper.GetNonEmptyLines(string(out))
 		g.Expect(lines).To(HaveLen(1))
@@ -435,7 +442,8 @@ func waitForBackstagePodReplacement(namespace, crName, previousUID string) {
 	var replacementUID string
 	Eventually(func(g Gomega) {
 		out, err := helper.Run(exec.Command(helper.GetPlatformTool(), "-n", namespace, "get", "pods", "-l", label,
-			"-o", `jsonpath={range .items[*]}{.metadata.uid}{" "}{.status.phase}{" "}{.status.conditions[?(@.type=="Ready")].status}{"\n"}{end}`))
+			"-o", `jsonpath={range .items[*]}{.metadata.uid}{" "}`+
+				`{.status.phase}{" "}{.status.conditions[?(@.type=="Ready")].status}{"\n"}{end}`))
 		g.Expect(err).NotTo(HaveOccurred())
 		g.Expect(string(out)).NotTo(ContainSubstring(previousUID))
 		lines := helper.GetNonEmptyLines(string(out))

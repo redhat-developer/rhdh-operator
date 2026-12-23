@@ -13,23 +13,20 @@ linters:
     - staticcheck
     - unconvert
     - unused
-    # TODO(asoro): Enable these linters from the operator-sdk scaffold once the
-    # existing violations are fixed. Tracked as tech debt.
-    #- copyloopvar
-    #- dupl
-    #- ginkgolinter
-    #- goconst
-    #- gocyclo
-    #- lll
-    #- prealloc
-    #- revive
-    #- unparam
-  # TODO(asoro): Re-add revive settings when the linter is enabled
-  #settings:
-  #  revive:
-  #    rules:
-  #      - name: comment-spacings
-  #      - name: import-shadowing
+    - copyloopvar
+    - dupl
+    - ginkgolinter
+    - goconst
+    - gocyclo
+    - lll
+    - prealloc
+    - revive
+    - unparam
+  settings:
+    revive:
+      rules:
+        - name: comment-spacings
+        - name: import-shadowing
   exclusions:
     generated: lax
     rules:
@@ -38,14 +35,17 @@ linters:
           - staticcheck
         # exclude dot-imports checks on test-related files
         text: "ST1001:"
-      # TODO(asoro): Re-add these exclusions when lll and dupl are enabled
-      #- linters:
-      #    - lll
-      #  path: api/*
-      #- linters:
-      #    - dupl
-      #    - lll
-      #  path: internal/*
+      - linters:
+          - lll
+        path: api/*
+      - linters:
+          - dupl
+          - lll
+        path: internal/*
+      - linters:
+          - goconst
+        path: '[^/]+_test\.go'
+        # exclude duplicate constant checks on test-related files
     paths:
       - third_party$
       - builtin$
