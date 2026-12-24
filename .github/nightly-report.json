@@ -1,0 +1,45 @@
+{
+  "repos": {
+    "redhat-developer/rhdh-operator": {
+      "ignoreWorkflows": [
+        "nightly-report.yaml",
+        "sync-lightspeed-configs.yaml",
+        "update-rpm-lockfile.yaml"
+      ],
+      "workflows": {
+        "nightly.yaml": { "jira": "RHDHBUGS-4084" },
+        "nightly-upgrade-test.yaml": { "jira": "RHDHBUGS-4084" },
+        "nightly-postgresql-upgrade-test.yaml": { "jira": "" }
+      }
+    },
+    "redhat-developer/rhdh-chart": {
+      "ignoreWorkflows": [
+        "nightly-report.yaml",
+        "sync-lightspeed-configs.yaml",
+        "snyk.yaml"
+      ],
+      "workflows": {
+        "nightly.yaml": { "jira": "RHDHBUGS-4090" }
+      }
+    },
+    "redhat-developer/rhdh-local": {
+      "ignoreWorkflows": [
+        "nightly-report.yaml",
+        "sync-lightspeed-configs.yaml"
+      ],
+      "workflows": {
+        "nightly.yaml": { "jira": "" }
+      }
+    },
+    "redhat-developer/rhdh-must-gather": {
+      "ignoreWorkflows": [
+        "nightly-report.yaml",
+        "update-rpm-lockfile.yaml",
+        "vendor-update.yaml"
+      ],
+      "workflows": {
+        "nightly.yaml": { "jira": "" }
+      }
+    }
+  }
+}
