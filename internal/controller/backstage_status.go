@@ -222,7 +222,7 @@ func setEnabledPlugins(backstage *api.Backstage, backstageModel model.BackstageM
 	enabledPlugins := backstageModel.GetEnabledPlugins()
 	pluginNames := make([]string, 0, len(enabledPlugins))
 	for _, p := range enabledPlugins {
-		pluginNames = append(pluginNames, p.Package)
+		pluginNames = append(pluginNames, p.Name())
 	}
 	sort.Strings(pluginNames)
 	backstage.Status.Plugins = pluginNames
