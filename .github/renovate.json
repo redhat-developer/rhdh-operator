@@ -17,7 +17,7 @@
     "/^release-([2-9]|\\d{2,})\\..*/"
   ],
   "constraints": {
-    "go": "1.26"
+    "go": "1.27"
   },
   "kustomize": {
     "enabled": false
@@ -114,6 +114,27 @@
       "pinDigests": false
     },
     {
+      "description": "Separate Hermeto patch updates into their own automerging PR so a broken Hermeto bump cannot block other docker updates",
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchPackageNames": [
+        "quay.io/konflux-ci/hermeto"
+      ],
+      "matchUpdateTypes": [
+        "patch"
+      ],
+      "groupName": "hermeto",
+      "groupSlug": "hermeto",
+      "additionalBranchPrefix": "hermeto ",
+      "matchBaseBranches": [
+        "main",
+        "/^release-1\\.(9|\\d{2,}).*/",
+        "/^release-([2-9]|\\d{2,})\\..*/"
+      ],
+      "automerge": true
+    },
+    {
       "description": "Do NOT generate PRs for major go dependency updates ",
       "enabled": false,
       "matchDatasources": [
@@ -162,14 +183,31 @@
     },
     {
       "description": "Disable routine updates for indirect Go deps; vulnerability alerts handle CVE-only updates separately",
-      "matchManagers": ["gomod"],
-      "matchDepTypes": ["indirect"],
-      "matchUpdateTypes": ["major", "minor", "patch", "pin", "pinDigest", "digest", "lockFileMaintenance", "rollback", "replacement", "bump"],
+      "matchManagers": [
+        "gomod"
+      ],
+      "matchDepTypes": [
+        "indirect"
+      ],
+      "matchUpdateTypes": [
+        "major",
+        "minor",
+        "patch",
+        "pin",
+        "pinDigest",
+        "digest",
+        "lockFileMaintenance",
+        "rollback",
+        "replacement",
+        "bump"
+      ],
       "enabled": false
     },
     {
       "description": "release-1.9 is end-of-life: no dependency updates",
-      "matchBaseBranches": ["release-1.9"],
+      "matchBaseBranches": [
+        "release-1.9"
+      ],
       "enabled": false
     }
   ],
@@ -183,16 +221,24 @@
   "customManagers": [
     {
       "customType": "regex",
-      "managerFilePatterns": ["/^Makefile$/"],
+      "managerFilePatterns": [
+        "/^Makefile$/",
+        "/^\\.github/actions/docker-build/action\\.ya?ml$/",
+        "/^scripts/local-hermeto-build\\.sh$/"
+      ],
       "matchStrings": [
-        "# renovate: datasource=docker depName=(?<depName>\\S+)\\nHERMETO_IMAGE \\?= \\S+:(?<currentValue>\\S+)"
+        "# renovate: datasource=docker depName=(?<depName>\\S+)\\nHERMETO_IMAGE \\?= \\S+:(?<currentValue>\\S+)",
+        "# renovate: datasource=docker depName=(?<depName>\\S+)\\n\\s*echo \"HERMETO_IMAGE=\\S+:(?<currentValue>[^\"\\s]+)\"",
+        "# renovate: datasource=docker depName=(?<depName>\\S+)\\nreadonly HERMETO_IMAGE='\\S+:(?<currentValue>[^'\\s]+)'"
       ],
       "datasourceTemplate": "docker",
       "versioningTemplate": "docker"
     },
     {
       "customType": "regex",
-      "managerFilePatterns": ["/.github/workflows/update-rpm-lockfile.yaml/"],
+      "managerFilePatterns": [
+        "/.github/workflows/update-rpm-lockfile.yaml/"
+      ],
       "matchStrings": [
         "# renovate: datasource=github-releases depName=(?<depName>\\S+)\\n\\s+RPM_LOCKFILE_PROTOTYPE_VERSION:\\s*(?<currentValue>v\\S+)"
       ],

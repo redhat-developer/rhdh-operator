@@ -10,6 +10,7 @@ import (
 	"github.com/redhat-developer/rhdh-operator/api"
 	"github.com/redhat-developer/rhdh-operator/pkg/model/multiobject"
 	"github.com/redhat-developer/rhdh-operator/pkg/utils"
+	"github.com/redhat-developer/rhdh-operator/pkg/utils/kubeutils"
 )
 
 // BackstageNetworkPolicyFactory creates BackstageNetworkPolicy instances for the RuntimeObject registry.
@@ -46,7 +47,9 @@ func (b *BackstageNetworkPolicy) GetKey() string {
 
 // addToModel loads the NP config, filters out DB-scoped policies when local DB is disabled,
 // sets metadata, replaces placeholder labels, and applies platform-specific adjustments.
-func (b *BackstageNetworkPolicy) addToModel(model *BackstageModel, backstage api.Backstage, config runtime.Object, scheme *runtime.Scheme) error {
+func (b *BackstageNetworkPolicy) addToModel(
+	model *BackstageModel, backstage api.Backstage, config runtime.Object, scheme *runtime.Scheme,
+) error {
 	b.model = model
 
 	if config != nil {
@@ -91,7 +94,7 @@ func (b *BackstageNetworkPolicy) setMetaInfo(backstage api.Backstage, scheme *ru
 		replaceLabel(np.Spec.PodSelector.MatchLabels, backstage.Name)
 
 		utils.GenerateLabel(&np.Labels, BackstageAppLabel, objectLabel)
-		utils.AddAnnotation(item, ConfiguredNameAnnotation, item.GetName())
+		kubeutils.AddAnnotation(item, ConfiguredNameAnnotation, item.GetName())
 		item.SetName(DefaultMultiObjectName(namePrefix, backstage.Name, item.GetName()))
 		setMetaInfo(item, backstage, scheme)
 	}

@@ -35,7 +35,8 @@ func TestDefaultConfigMapFiles(t *testing.T) {
 
 	bs := *configMapFilesTestBackstage.DeepCopy()
 
-	testObj := createBackstageTest(bs).withDefaultConfig(true).addToDefaultConfig("configmap-files.yaml", "raw-cm-files.yaml")
+	testObj := createBackstageTest(bs).withDefaultConfig(true).
+		addToDefaultConfig("configmap-files.yaml", "raw-cm-files.yaml")
 
 	model, err := InitObjects(context.TODO(), bs, testObj.externalConfig, platform.Default, testObj.scheme)
 
@@ -95,10 +96,13 @@ func TestDefaultAndSpecifiedConfigMapFiles(t *testing.T) {
 	cmf := &bs.Spec.Application.ExtraFiles.ConfigMaps
 	*cmf = append(*cmf, api.FileObjectRef{Name: appConfigTestCm.Name})
 
-	testObj := createBackstageTest(bs).withDefaultConfig(true).addToDefaultConfig("configmap-files.yaml", "raw-cm-files.yaml")
+	testObj := createBackstageTest(bs).withDefaultConfig(true).
+		addToDefaultConfig("configmap-files.yaml", "raw-cm-files.yaml")
 
 	testObj.externalConfig.ExtraFileConfigMapKeys = map[string]DataObjectKeys{}
-	testObj.externalConfig.ExtraFileConfigMapKeys[appConfigTestCm.Name] = NewDataObjectKeys(nil, map[string][]byte{"conf1.yaml": []byte("data")})
+	testObj.externalConfig.ExtraFileConfigMapKeys[appConfigTestCm.Name] = NewDataObjectKeys(
+		nil, map[string][]byte{"conf1.yaml": []byte("data")},
+	)
 
 	model, err := InitObjects(context.TODO(), bs, testObj.externalConfig, platform.Default, testObj.scheme)
 
@@ -127,7 +131,8 @@ func TestConfigMapFilesMountPathReplacement(t *testing.T) {
 	})
 
 	// Add default config with a ConfigMap that also mounts to /custom/mount
-	testObj := createBackstageTest(bs).withDefaultConfig(true).addToDefaultConfig("configmap-files.yaml", "raw-cm-files-custom-path.yaml")
+	testObj := createBackstageTest(bs).withDefaultConfig(true).
+		addToDefaultConfig("configmap-files.yaml", "raw-cm-files-custom-path.yaml")
 
 	// CR ConfigMap - mounts to same path, should replace default
 	testObj.externalConfig.ExtraFileConfigMapKeys = map[string]DataObjectKeys{}
@@ -170,7 +175,9 @@ func TestSpecifiedConfigMapFilesWithBinaryData(t *testing.T) {
 	testObj := createBackstageTest(bs).withDefaultConfig(true)
 
 	testObj.externalConfig.ExtraFileConfigMapKeys = map[string]DataObjectKeys{}
-	testObj.externalConfig.ExtraFileConfigMapKeys["cm1"] = NewDataObjectKeys(nil, map[string][]byte{"conf1.yaml": []byte("data")})
+	testObj.externalConfig.ExtraFileConfigMapKeys["cm1"] = NewDataObjectKeys(
+		nil, map[string][]byte{"conf1.yaml": []byte("data")},
+	)
 
 	model, err := InitObjects(context.TODO(), bs, testObj.externalConfig, platform.Default, testObj.scheme)
 
@@ -190,11 +197,16 @@ func TestSpecifiedCMFilesWithContainers(t *testing.T) {
 
 	bs := *configMapFilesTestBackstage.DeepCopy()
 	cmf := &bs.Spec.Application.ExtraFiles.ConfigMaps
-	*cmf = append(*cmf, api.FileObjectRef{Name: "cm1", Containers: []string{"install-dynamic-plugins", "another-container"}})
-	*cmf = append(*cmf, api.FileObjectRef{Name: "cm2", MountPath: "/custom/path", Containers: []string{"install-dynamic-plugins"}})
+	*cmf = append(
+		*cmf, api.FileObjectRef{Name: "cm1", Containers: []string{"install-dynamic-plugins", "another-container"}},
+	)
+	*cmf = append(
+		*cmf, api.FileObjectRef{Name: "cm2", MountPath: "/custom/path", Containers: []string{"install-dynamic-plugins"}},
+	)
 	*cmf = append(*cmf, api.FileObjectRef{Name: "cm3", MountPath: "rel", Containers: []string{"*"}})
 
-	testObj := createBackstageTest(bs).withDefaultConfig(true).addToDefaultConfig("deployment.yaml", "multicontainer-deployment.yaml")
+	testObj := createBackstageTest(bs).withDefaultConfig(true).
+		addToDefaultConfig("deployment.yaml", "multicontainer-deployment.yaml")
 
 	testObj.externalConfig.ExtraFileConfigMapKeys = map[string]DataObjectKeys{}
 	testObj.externalConfig.ExtraFileConfigMapKeys["cm1"] = NewDataObjectKeys(map[string]string{"conf1.yaml": "data"}, nil)
@@ -241,7 +253,8 @@ func TestDefaultSubpath(t *testing.T) {
 
 	bs := *configMapFilesTestBackstage.DeepCopy()
 
-	testObj := createBackstageTest(bs).withDefaultConfig(true).addToDefaultConfig("configmap-files.yaml", "raw-cm-subpath.yaml")
+	testObj := createBackstageTest(bs).withDefaultConfig(true).
+		addToDefaultConfig("configmap-files.yaml", "raw-cm-subpath.yaml")
 
 	model, err := InitObjects(context.TODO(), bs, testObj.externalConfig, platform.Default, testObj.scheme)
 
@@ -273,7 +286,8 @@ func TestMultiObjectConfigMapFilesInDefaultConfig(t *testing.T) {
 
 	bs := *configMapFilesTestBackstage.DeepCopy()
 
-	testObj := createBackstageTest(bs).withDefaultConfig(true).addToDefaultConfig("configmap-files.yaml", "multi-cm-files.yaml")
+	testObj := createBackstageTest(bs).withDefaultConfig(true).
+		addToDefaultConfig("configmap-files.yaml", "multi-cm-files.yaml")
 
 	model, err := InitObjects(context.TODO(), bs, testObj.externalConfig, platform.Default, testObj.scheme)
 

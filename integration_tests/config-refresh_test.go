@@ -27,7 +27,7 @@ import (
 var appConfig = "app-config1"
 var secretEnv = "secret-env1"
 
-//var secretFile = "secret1"
+// var secretFile = "secret1"
 
 var bsSpec = api.BackstageSpec{
 	Application: &api.Application{
@@ -71,8 +71,8 @@ var _ = When("create backstage with external configuration", func() {
 			Skip("Skipped for not real controller")
 		}
 
-		//appConfig1 := "app-config1"
-		//secretEnv1 := "secret-env1"
+		// appConfig1 := "app-config1"
+		// secretEnv1 := "secret-env1"
 
 		backstageName := generateRandName("")
 
@@ -86,7 +86,7 @@ organization:
 
 		bs := bsSpec
 
-		checkMountWSubpath(NewGomegaWithT(GinkgoT()), ctx, k8sClient, bs, ns, backstageName, conf)
+		checkMountWSubpath(ctx, k8sClient, bs, ns, backstageName, conf)
 	})
 
 	It("refreshes mounts without subPath", func() {
@@ -95,9 +95,9 @@ organization:
 			Skip("Skipped for not real cluster")
 		}
 
-		//if !useExistingController {
+		// if !useExistingController {
 		//	Skip("Skipped for not real controller")
-		//}
+		// }
 
 		appConfig1 := "app-config1"
 		secretFile1 := "secret1"
@@ -136,17 +136,20 @@ organization:
 			g.Expect(err).ShouldNot(HaveOccurred())
 
 			podList := &corev1.PodList{}
-			err = k8sClient.List(ctx, podList, client.InNamespace(ns), client.MatchingLabels{model.BackstageAppLabel: utils.BackstageAppLabelValue(backstageName)})
+			err = k8sClient.List(ctx, podList, client.InNamespace(ns),
+				client.MatchingLabels{model.BackstageAppLabel: utils.BackstageAppLabelValue(backstageName)})
 			g.Expect(err).ShouldNot(HaveOccurred())
 
-			g.Expect(len(podList.Items)).To(Equal(1))
+			g.Expect(podList.Items).To(HaveLen(1))
 			podName = podList.Items[0].Name
 
-			out, _, err := executeRemoteCommand(ctx, ns, podName, backstageContainer(*deploy.PodSpec()).Name, "cat /my/appconfig/appconfig11")
+			out, _, err := executeRemoteCommand(ctx, ns, podName, backstageContainer(*deploy.PodSpec()).Name,
+				"cat /my/appconfig/appconfig11")
 			g.Expect(err).ShouldNot(HaveOccurred())
 			g.Expect(strings.ReplaceAll(out, "\r", "")).To(Equal(conf))
 
-			_, _, err = executeRemoteCommand(ctx, ns, podName, backstageContainer(*deploy.PodSpec()).Name, "cat /my/secret/sec11")
+			_, _, err = executeRemoteCommand(ctx, ns, podName,
+				backstageContainer(*deploy.PodSpec()).Name, "cat /my/secret/sec11")
 			g.Expect(err).ShouldNot(HaveOccurred())
 
 		}, 4*time.Minute, 10*time.Second).Should(Succeed(), controllerMessage())
@@ -169,7 +172,8 @@ organization:
 			g.Expect(err).ShouldNot(HaveOccurred())
 
 			// no need to re-ask pod name, it is not recreated, just use what we've got
-			out, _, err := executeRemoteCommand(ctx, ns, podName, backstageContainer(*deploy.PodSpec()).Name, "cat /my/appconfig/appconfig11")
+			out, _, err := executeRemoteCommand(ctx, ns, podName,
+				backstageContainer(*deploy.PodSpec()).Name, "cat /my/appconfig/appconfig11")
 			g.Expect(err).ShouldNot(HaveOccurred())
 			// let's checkMountWSubpath, just in case (it is k8s job to refresh it :)
 			g.Expect(strings.ReplaceAll(out, "\r", "")).To(Equal(newData))
@@ -188,8 +192,8 @@ organization:
 			Skip("Skipped for not real controller")
 		}
 
-		//appConfig1 := "app-config1"
-		//secretEnv1 := "secret-env1"
+		// appConfig1 := "app-config1"
+		// secretEnv1 := "secret-env1"
 
 		backstageName := generateRandName("")
 
@@ -205,13 +209,14 @@ organization:
 		bs.Deployment = &api.BackstageDeployment{
 			Kind: "StatefulSet",
 		}
-		checkMountWSubpath(NewGomegaWithT(GinkgoT()), ctx, k8sClient, bs, ns, backstageName, conf)
+		checkMountWSubpath(ctx, k8sClient, bs, ns, backstageName, conf)
 
 	})
 
 })
 
-func checkMountWSubpath(g Gomega, ctx context.Context, k8sClient client.Client, bs api.BackstageSpec, ns, backstageName, conf string) {
+func checkMountWSubpath(ctx context.Context, k8sClient client.Client,
+	bs api.BackstageSpec, ns, backstageName, conf string) {
 
 	createAndReconcileBackstage(ctx, ns, bs, backstageName)
 
@@ -220,12 +225,14 @@ func checkMountWSubpath(g Gomega, ctx context.Context, k8sClient client.Client, 
 		g.Expect(err).ShouldNot(HaveOccurred())
 
 		podList := &corev1.PodList{}
-		err = k8sClient.List(ctx, podList, client.InNamespace(ns), client.MatchingLabels{model.BackstageAppLabel: utils.BackstageAppLabelValue(backstageName)})
+		err = k8sClient.List(ctx, podList, client.InNamespace(ns),
+			client.MatchingLabels{model.BackstageAppLabel: utils.BackstageAppLabelValue(backstageName)})
 		g.Expect(err).ShouldNot(HaveOccurred())
 
-		g.Expect(len(podList.Items)).To(Equal(1))
+		g.Expect(podList.Items).To(HaveLen(1))
 		podName := podList.Items[0].Name
-		out, _, err := executeRemoteCommand(ctx, ns, podName, backstageContainer(*deploy.PodSpec()).Name, "cat /my/mount/path/appconfig11")
+		out, _, err := executeRemoteCommand(ctx, ns, podName,
+			backstageContainer(*deploy.PodSpec()).Name, "cat /my/mount/path/appconfig11")
 		g.Expect(err).ShouldNot(HaveOccurred())
 		out = strings.ReplaceAll(out, "\r", "")
 		g.Expect(out).To(Equal(conf))
@@ -267,11 +274,16 @@ organization:
 
 		// Pod replaced so have to re-ask
 		podList := &corev1.PodList{}
-		err = k8sClient.List(ctx, podList, client.InNamespace(ns), client.MatchingLabels{model.BackstageAppLabel: utils.BackstageAppLabelValue(backstageName)})
+		err = k8sClient.List(
+			ctx, podList, client.InNamespace(ns),
+			client.MatchingLabels{model.BackstageAppLabel: utils.BackstageAppLabelValue(backstageName)},
+		)
 		g.Expect(err).ShouldNot(HaveOccurred())
 
 		podName := podList.Items[0].Name
-		out, _, err := executeRemoteCommand(ctx, ns, podName, backstageContainer(*deploy.PodSpec()).Name, "cat /my/mount/path/appconfig11")
+		out, _, err := executeRemoteCommand(
+			ctx, ns, podName, backstageContainer(*deploy.PodSpec()).Name, "cat /my/mount/path/appconfig11",
+		)
 		g.Expect(err).ShouldNot(HaveOccurred())
 		// TODO nicer method to compare file content with added '\r'
 		// NOTE: it does not work well on envtest, real controller needed

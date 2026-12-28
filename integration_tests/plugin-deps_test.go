@@ -33,7 +33,7 @@ var _ = When("test plugin deps", func() {
 	})
 
 	It("creates plugin dependencies", func() {
-		if !isProfile("rhdh") {
+		if !isRHDHProfile() {
 			Skip("Skipped for non rhdh config")
 		}
 

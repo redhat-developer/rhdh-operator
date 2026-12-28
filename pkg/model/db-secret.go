@@ -43,7 +43,9 @@ func (b *DbSecret) GetKey() string {
 	return DbSecretKey
 }
 
-func (b *DbSecret) addToModel(model *BackstageModel, backstage api.Backstage, config runtime.Object, scheme *runtime.Scheme) error {
+func (b *DbSecret) addToModel(
+	model *BackstageModel, backstage api.Backstage, config runtime.Object, scheme *runtime.Scheme,
+) error {
 	b.model = model
 
 	// Only set secret if localDb is enabled and auth secret not specified

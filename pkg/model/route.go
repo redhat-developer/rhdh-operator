@@ -90,7 +90,9 @@ func (b *BackstageRoute) GetKey() string {
 	return RouteKey
 }
 
-func (b *BackstageRoute) addToModel(model *BackstageModel, backstage api.Backstage, config runtime.Object, scheme *runtime.Scheme) error {
+func (b *BackstageRoute) addToModel(
+	model *BackstageModel, backstage api.Backstage, config runtime.Object, scheme *runtime.Scheme,
+) error {
 
 	b.model = model
 
@@ -150,20 +152,23 @@ func (b *BackstageRoute) setMetaInfo(backstage api.Backstage, scheme *runtime.Sc
 }
 
 // updateAppConfigWithBaseUrls tries to set the baseUrl in the default app-config.
-// Note that this is purposely done on a best effort basis. So it is not considered an issue if the cluster ingress domain
-// could not be determined, since the user can always set it explicitly in their custom app-config.
+// Note that this is purposely done on a best effort basis. So it is not considered an issue if the cluster
+// ingress domain could not be determined, since the user can always set it explicitly in their custom
+// app-config.
 func (b *BackstageRoute) updateAppConfigWithBaseUrls(m *BackstageModel, backstage api.Backstage) {
 	appConfigObj := m.GetRuntimeObject(AppConfigKey)
 	if appConfigObj == nil {
 		klog.V(1).Infof(
-			"Default app-config ConfigMap not initialized yet - skipping automatic population of base URLS in the default app-config for Backstage %s",
+			"Default app-config ConfigMap not initialized yet - skipping automatic population of base URLS "+
+				"in the default app-config for Backstage %s",
 			backstage.Name)
 		return
 	}
 	appConfig := appConfigObj.(*AppConfig)
 	if appConfig.ConfigMaps == nil {
 		klog.V(1).Infof(
-			"Default app-config ConfigMap not initialized yet - skipping automatic population of base URLS in the default app-config for Backstage %s",
+			"Default app-config ConfigMap not initialized yet - skipping automatic population of base URLS "+
+				"in the default app-config for Backstage %s",
 			backstage.Name)
 		return
 	}
@@ -208,7 +213,8 @@ func (b *BackstageRoute) updateAppConfigWithBaseUrls(m *BackstageModel, backstag
 
 	if len(appConfig.ConfigMaps.Items) == 0 {
 		klog.V(1).Infof(
-			"No app-config ConfigMaps to update - skipping automatic population of base URLS in the default app-config for Backstage %s",
+			"No app-config ConfigMaps to update - skipping automatic population of base URLS "+
+				"in the default app-config for Backstage %s",
 			backstage.Name)
 		return
 	}

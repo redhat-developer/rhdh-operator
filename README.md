@@ -76,6 +76,7 @@ Forwarding from [::1]:17007 -> 7007
 - [Monitoring](docs/monitoring.md)
 - [Developer Guide](docs/developer.md)
 - [Operator Design](docs/design.md)
+- [Administrator Guide](docs/admin.md)
 
 ## Telemetry data collection
 

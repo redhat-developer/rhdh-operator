@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/redhat-developer/rhdh-operator/pkg/platform"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+
+	"github.com/redhat-developer/rhdh-operator/pkg/platform"
+	"github.com/redhat-developer/rhdh-operator/pkg/utils/kubeutils"
 
 	"github.com/redhat-developer/rhdh-operator/pkg/model/multiobject"
 
@@ -134,7 +136,10 @@ func registerConfig(key string, factory ObjectFactory, multiple bool, mergeFunc 
 }
 
 // InitObjects performs a main loop for configuring and making the array of objects to reconcile
-func InitObjects(ctx context.Context, backstage api.Backstage, externalConfig ExternalConfig, platform platform.Platform, scheme *runtime.Scheme) (*BackstageModel, error) {
+func InitObjects(
+	ctx context.Context, backstage api.Backstage, externalConfig ExternalConfig, plat platform.Platform,
+	scheme *runtime.Scheme,
+) (*BackstageModel, error) {
 
 	// 3 phases of Backstage configuration:
 	// 1- load from Operator defaults, modify metadata (labels, selectors..) and namespace as needed
@@ -148,7 +153,7 @@ func InitObjects(ctx context.Context, backstage api.Backstage, externalConfig Ex
 	model := &BackstageModel{
 		ExternalConfig: externalConfig,
 		localDbEnabled: backstage.Spec.IsLocalDbEnabled(),
-		isOpenshift:    platform.IsOpenshift(),
+		isOpenshift:    plat.IsOpenshift(),
 		RuntimeObjects: make([]RuntimeObject, 0),
 	}
 
@@ -165,7 +170,7 @@ func InitObjects(ctx context.Context, backstage api.Backstage, externalConfig Ex
 
 	// Create template data for config file substitution ({{.Rhdh.Name}}, {{.Rhdh.Namespace}}, etc.)
 	// Each reconciliation gets its own isolated instance to avoid race conditions
-	templateData := template.NewTemplateData(&backstage, &platform, &externalConfig)
+	templateData := template.NewTemplateData(&backstage, &plat, &externalConfig)
 
 	// looping through the registered runtimeConfig objects initializing the model
 	for _, conf := range runtimeConfig {
@@ -179,7 +184,7 @@ func InitObjects(ctx context.Context, backstage api.Backstage, externalConfig Ex
 		// First, try overlay from CR spec
 		overlay, overlayExist := externalConfig.RawConfig[conf.Key]
 		if overlayExist {
-			if objs, err := utils.ReadYamls([]byte(overlay), nil, *scheme); err != nil {
+			if objs, err := kubeutils.ReadYamls([]byte(overlay), nil, *scheme); err != nil {
 				if !errors.Is(err, os.ErrNotExist) {
 					return nil, fmt.Errorf("failed to read overlay config for the key %s, reason: %w", conf.Key, err)
 				}
@@ -194,7 +199,7 @@ func InitObjects(ctx context.Context, backstage api.Backstage, externalConfig Ex
 
 		// If no overlay, use default config
 		if chosenConfig == nil {
-			if objs, err := ReadDefaultConfig(conf, flavours, *scheme, platform.Extension, templateData); err != nil {
+			if objs, err := ReadDefaultConfig(conf, flavours, *scheme, plat.Extension, templateData); err != nil {
 				if !errors.Is(err, os.ErrNotExist) {
 					return nil, fmt.Errorf("failed to read default value for the key %s, reason: %w", conf.Key, err)
 				}
@@ -232,9 +237,9 @@ func setMetaInfo(clientObj client.Object, backstage api.Backstage, scheme *runti
 	clientObj.SetLabels(utils.SetKubeLabels(clientObj.GetLabels(), backstage.Name))
 
 	if err := controllerutil.SetControllerReference(&backstage, clientObj, scheme); err != nil {
-		//error should never have happened,
-		//otherwise the Operator has invalid (not a runtime.Object) or non-registered type.
-		//In both cases it will fail before this place
+		// error should never have happened,
+		// otherwise the Operator has invalid (not a runtime.Object) or non-registered type.
+		// In both cases it will fail before this place
 		panic(err)
 	}
 }

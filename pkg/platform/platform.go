@@ -6,12 +6,17 @@ type Platform struct {
 	Extension string
 }
 
+const (
+	extensionOCP = "ocp"
+	extensionK8s = "k8s"
+)
+
 var (
-	OpenShift  = Platform{Name: "OpenShift", Extension: "ocp"}
-	EKS        = Platform{Name: "EKS", Extension: "k8s"}
-	AKS        = Platform{Name: "AKS", Extension: "k8s"}
-	GKE        = Platform{Name: "GKE", Extension: "k8s"}
-	Kubernetes = Platform{Name: "Kubernetes", Extension: "k8s"}
+	OpenShift  = Platform{Name: "OpenShift", Extension: extensionOCP}
+	EKS        = Platform{Name: "EKS", Extension: extensionK8s}
+	AKS        = Platform{Name: "AKS", Extension: extensionK8s}
+	GKE        = Platform{Name: "GKE", Extension: extensionK8s}
+	Kubernetes = Platform{Name: "Kubernetes", Extension: extensionK8s}
 	Default    = Kubernetes
 )
 

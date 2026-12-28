@@ -31,7 +31,6 @@ It is highly recommended to read the [Design](design.md) document to understand 
     - [Deployment Patching](#deployment-patching)
   - [Database Configuration](#database-configuration)
 
-
 ## Default Configuration
   
 The Default Configuration defines the structure of all Backstage instances within a cluster. It consists of a set of YAML manifests that define Kubernetes resources for a Backstage instance. This configuration is located in the `*-default-config` ConfigMap in the Backstage operator namespace (usually called **backstage-system** or **backstage-operator**) and mounted to the `/default-config` directory of the Backstage controller container.
@@ -651,7 +650,6 @@ Same as for ConfigMaps and Secrets, since **v1alpha4 (v0.8)** it is possible to 
 * \* (asterisk) as the first and only array element: the volume will be mounted to all the containers
 * explicit container names as the array elements
 
-
 For example, consider the following objects in the namespace:
 
 ```yaml
@@ -763,17 +761,64 @@ The Operator can configure [Dynamic Plugins](https://github.com/redhat-developer
 
 Each plugin can be configured with the following fields:
 - `package` (required): Plugin package reference. Supported formats:
-  - `ref://plugin-name` - Reference from the default catalog
-  - `oci://registry/image@digest` or `oci://registry/image:tag` - OCI image
-  - `@scope/package-name` - npm package
-  - `https://example.com/plugin.tgz` - HTTP/HTTPS URL
-  - `file://path/to/plugin` - File path
+  - **Production (Recommended):**
+    - `oci://registry/image@sha256:digest` - OCI image with digest (most secure)
+    - `https://example.com/plugin.tgz` - HTTPS URL (use with `integrity` field)
+    - `ref://plugin-name` - Reference from the default catalog
+    - `@scope/package-name` - npm package
+    - `./dynamic-plugins/dist/plugin` - Pre-bundled plugin in container image
+  - **Development/Testing Only:**
+    - `http://example.com/plugin.tgz` - HTTP URL (blocked by default, vulnerable to MITM)
+    - `file:/path/to/plugin` - Absolute file path (blocked by default, no integrity verification)
 - `enabled` (optional): Enable/disable the plugin. Defaults to `true` if not specified.
 - `pluginConfig` (optional): Plugin-specific configuration as arbitrary YAML.
 - `integrity` (optional): Integrity checksum for the plugin package.
 - `includes` (optional, ConfigMap only): Array of local dynamic plugin files to include (e.g., `dynamic-plugins.default.yaml`). Only supported in init container processing mode. Not supported when using operator-processed dynamic plugins (`OPERATOR_DP_PROCESSING=true`).
 
 **Note:** The legacy per-plugin `disabled` key in `dynamic-plugins.yaml` remains supported but is deprecated. Use `enabled` for new or updated entries.
+
+**Package URL Security:**
+
+Since version 2.2.0, the operator enforces secure package sources by default to prevent security vulnerabilities. In earlier versions, `file:` and `http://` URLs were allowed without restriction.
+
+- ✅ **Allowed in production:** `oci://` with digest, `https://`, `ref://`, npm packages, `./` paths
+- ❌ **Blocked by default:** `file:` URLs (no integrity verification), `http://` URLs (MITM attacks)
+
+If you use `file:` or `http://` package URLs, reconciliation will fail with an error message indicating the plugin name and suggesting alternatives.
+
+**For Development/Testing Only:**
+
+Since version 2.2.0, to allow insecure package URLs in development or testing environments, set the `ALLOW_INSECURE_PACKAGE_URLS` environment variable to `true` on the operator deployment.
+
+**If using Operator Lifecycle Manager (OLM):**
+
+Edit the Subscription resource:
+
+```yaml
+apiVersion: operators.coreos.com/v1alpha1
+kind: Subscription
+metadata:
+  name: rhdh-operator
+  namespace: rhdh-operator
+spec:
+  config:
+    env:
+      - name: ALLOW_INSECURE_PACKAGE_URLS
+        value: "true"
+```
+
+**If managing the operator deployment directly:**
+
+```bash
+kubectl set env deployment/operator -n backstage-system ALLOW_INSECURE_PACKAGE_URLS=true
+```
+
+**Warning:** `ALLOW_INSECURE_PACKAGE_URLS=true` disables production safety checks. Only use in development/testing environments with trusted sources.
+
+**Production Best Practices:**
+- Use `oci://` URLs with SHA256 digests for cryptographic verification
+- Use `https://` URLs with `integrity` field for checksum verification
+- Never use `http://` or `file:` URLs in production clusters
 
 **Configuration Options:**
 
@@ -947,8 +992,47 @@ spec:
 | Variable | Description |
 |----------|-------------|
 | `DOCKER_CONFIG` | Path to directory containing docker config.json (or auth.json) |
-| `CA_FILE` | Path to CA certificate file for TLS verification |
-| `INSECURE` | Set to `true` to skip TLS verification (not recommended for production) |
+| `CA_FILE` | Path to CA certificate file for TLS verification. For OCI it replaces the trust roots, pinning to that CA; for HTTPS and NPM downloads it is added to the system roots |
+| `SKIP_TLS_VERIFY` | Set to `true` to skip TLS certificate verification for OCI registries only; the connection stays encrypted (not recommended for production) |
+| `INSECURE` | Set to `true` to enable the plain HTTP protocol for OCI registries only. Exposes registry credentials in plain text (development only). Does not skip certificate verification, and is not needed to reach a registry with an untrusted certificate — use `CA_FILE` or `SKIP_TLS_VERIFY` for that |
+
+A plugin list often mixes sources: a private OCI registry alongside public HTTPS
+archives and npmjs.org. The transport settings are scoped accordingly, so that an
+override needed to reach the private registry does not weaken the public downloads in
+the same list. `INSECURE` and `SKIP_TLS_VERIFY` apply to OCI only, and `CA_FILE` is
+added to the system roots for HTTPS and NPM rather than replacing them.
+
+Archive and NPM downloads have no certificate-verification override; trust a private
+HTTPS or NPM host by supplying its CA through `CA_FILE`. For plaintext, they follow one
+rule instead of a flag: **a transfer never gets weaker than the user asked for.**
+
+An endpoint you declare is your choice and is honoured as written — a package URL in
+the CR (admitted by the operator through `ALLOW_INSECURE_PACKAGE_URLS`), or an
+`http://` value for `NPM_REGISTRY`. `INSECURE` is not involved in either; it applies to
+OCI, whose references carry no scheme and so cannot express the choice inline.
+
+An endpoint *chosen for you* may not downgrade the transfer. That covers a redirect
+target and the tarball URL an NPM registry returns in its metadata:
+
+- `https://` → `http://` is refused; a download that started out authenticated cannot
+  silently finish in the clear.
+- `http://` → `http://` is followed; nothing was protected to begin with, so the hop
+  takes nothing away.
+- `http://` → `https://` → `http://` is refused at the last hop. Once a transfer has
+  been secured it may not return to plaintext.
+- An NPM registry returning an `http://` tarball URL is refused whenever its metadata
+  arrived over HTTPS, for the same reason as a redirect — it is just expressed in JSON
+  rather than a `Location` header. This follows the connection, not the configuration:
+  a plaintext `NPM_REGISTRY` that redirects to its HTTPS address has secured the
+  transfer, so a plaintext tarball from that point on is still a downgrade.
+
+Registry credentials are never sent over a plaintext connection, whichever form they
+take. That covers `NPM_AUTH_TOKEN` and credentials embedded in a URL as
+`http://user:pass@registry/` — Go turns the latter into a `Basic` header automatically
+whenever none is already set, so both are removed at the transport, on the first
+request and on every redirect hop. A plaintext registry is therefore usable
+unauthenticated; an authenticated one answers `401` rather than disclosing the
+credential.
 
 #### Route
 
@@ -969,6 +1053,8 @@ spec:
 ```
   
 Here, the user can specify some of the OpenShift Route specifications fields. The names of the Backstage `spec.application.route` fields correspond to the names of Route specification fields and follow the same default rules if not specified.
+
+**Changing `host` or `subdomain` after creation**: these fields can be set when the Route is first created, but the Operator cannot change them on an existing Route. Editing them on a deployed instance makes reconciliation fail with `you do not have permission to set the host field of the route`, which is reported in the Backstage CR status. This is intentional: on OpenShift a hostname conflict is resolved in favour of the **older** Route, so permitting updates would let an existing Route take over a hostname already serving another application. To change the hostname, delete the Route; the Operator recreates it from the updated CR.
 
 Also note that securing Routes with external certificates in TLS secrets (via the `spec.application.route.tls.externalCertificateSecretName` CR field) is a Technology Preview feature in OpenShift. It requires enabling the `RouteExternalCertificate` OpenShift Feature Gate and might not be functionally complete. See [Creating a route with externally managed certificate](https://docs.openshift.com/container-platform/4.16/networking/routes/secured-routes.html#nw-ingress-route-secret-load-external-cert_secured-routes) for more details.
 
