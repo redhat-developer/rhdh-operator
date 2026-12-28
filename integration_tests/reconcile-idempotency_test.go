@@ -18,9 +18,10 @@ import (
 // the ConfigMap data, so every reconcile produced a different pod template and the
 // workload rolled forever. utils.SortedKeys fixed it. The assertions are on the rendered
 // workload, not on SortedKeys, so a regression anywhere on the extraFiles ConfigMap mount
-// path is caught, not only one inside SortedKeys. app-config ConfigMaps are single-entry now, a Secret under extraFiles is
-// mounted as one key or a whole directory, and extraEnvs without a key render a single
-// envFrom, so none of them depends on key order and they are not used here.
+// path is caught, not only one inside SortedKeys. app-config ConfigMaps are single-entry
+// now, a Secret under extraFiles is mounted as one key or a whole directory, and extraEnvs
+// without a key render a single envFrom, so none of them depends on key order and they are
+// not used here.
 var _ = When("reconciling an unchanged Backstage again", func() {
 
 	// on top of the one createAndReconcileBackstage runs

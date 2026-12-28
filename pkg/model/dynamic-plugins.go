@@ -19,21 +19,25 @@ import (
 	corev1 "k8s.io/api/core/v1"
 )
 
-//it relies on implementation where dynamic-plugin initContainer
-//uses specified ConfigMap for producing app-config with dynamic-plugins
-//For this implementation:
-//- backstage contaier and dynamic-plugin initContainer must share a volume
+// it relies on implementation where dynamic-plugin initContainer
+// uses specified ConfigMap for producing app-config with dynamic-plugins
+// For this implementation:
+// - backstage contaier and dynamic-plugin initContainer must share a volume
 //  where initContainer writes and backstage container reads produced app-config
-//- app-config path should be set as a --config parameter of backstage container
-//in the deployment manifest
+// - app-config path should be set as a --config parameter of backstage container
+// in the deployment manifest
 
-//it creates a volume with dynamic-plugins ConfigMap (there should be a key named "dynamic-plugins.yaml")
-//and mount it to the dynamic-plugin initContainer's WorkingDir (what if not specified?)
+// it creates a volume with dynamic-plugins ConfigMap (there should be a key named "dynamic-plugins.yaml")
+// and mount it to the dynamic-plugin initContainer's WorkingDir (what if not specified?)
 
 const dynamicPluginInitContainerName = "install-dynamic-plugins"
 const DynamicPluginsFile = "dynamic-plugins.yaml"
+
+// PackagesFile is the resolved plugin list for the init container: enabled only, references resolved, mirrors applied
+const PackagesFile = "packages.yaml"
 const OperatorDPProcessingEnvVar = "OPERATOR_DP_PROCESSING"
 const InstallDpImageEnvVar = "RELATED_IMAGE_plugin_installer"
+const AllowInsecurePackageURLsEnvVar = "ALLOW_INSECURE_PACKAGE_URLS"
 
 type DynamicPluginsFactory struct{}
 
@@ -102,7 +106,9 @@ func (p *DynamicPlugins) GetKey() string {
 	return DynamicPluginsKey
 }
 
-func (p *DynamicPlugins) addToModel(model *BackstageModel, backstage api.Backstage, config runtime.Object, scheme *runtime.Scheme) error {
+func (p *DynamicPlugins) addToModel(
+	model *BackstageModel, backstage api.Backstage, config runtime.Object, scheme *runtime.Scheme,
+) error {
 	p.model = model
 
 	// Validate mutual exclusivity between dynamicPlugins and dynamicPluginsConfigMapName
@@ -163,7 +169,7 @@ func (p *DynamicPlugins) addToModel(model *BackstageModel, backstage api.Backsta
 		if err != nil {
 			return err
 		}
-		packages := []string{}
+		packages := DynaPluginsConfig{}
 		for _, plugin := range pluginsData {
 			// Warn if package name contains "!plugin-path" syntax (multi-plugin package)
 
@@ -176,10 +182,15 @@ func (p *DynamicPlugins) addToModel(model *BackstageModel, backstage api.Backsta
 				plugin.Package = ApplyMirror(plugin.Package, p.model.ExternalConfig.Mirrors)
 
 				p.enabledPlugins = append(p.enabledPlugins, plugin)
-				// Build package entry: "url integrity"
 				// Integrity is respected for HTTP and npm packages, ignored for OCI
-				packages = append(packages, plugin.Package+" "+plugin.Integrity)
+				packages.Plugins = append(packages.Plugins,
+					DynaPlugin{Package: plugin.Package, Integrity: plugin.Integrity})
 			}
+		}
+
+		packagesData, err := yaml.Marshal(packages)
+		if err != nil {
+			return fmt.Errorf("failed to marshal resolved plugin packages: %w", err)
 		}
 
 		p.enabledPluginsCM = &corev1.ConfigMap{
@@ -191,7 +202,7 @@ func (p *DynamicPlugins) addToModel(model *BackstageModel, backstage api.Backsta
 				Name:      DynamicPluginsDefaultName(backstage.Name),
 				Namespace: backstage.Namespace,
 			},
-			Data: map[string]string{"packages.txt": strings.Join(packages, "\n")},
+			Data: map[string]string{PackagesFile: string(packagesData)},
 		}
 		setMetaInfo(p.enabledPluginsCM, backstage, scheme)
 
@@ -204,12 +215,14 @@ func (p *DynamicPlugins) addToModel(model *BackstageModel, backstage api.Backsta
 	return nil
 }
 
-// ConfigMap name must be the same as (deployment.yaml).spec.template.spec.volumes.name.dynamic-plugins-conf.ConfigMap.name
+// ConfigMap name must be the same as
+// (deployment.yaml).spec.template.spec.volumes.name.dynamic-plugins-conf.ConfigMap.name
 func (p *DynamicPlugins) updateAndValidate(backstage api.Backstage, scheme *runtime.Scheme) error {
 
 	// Only proceed if there's a ConfigMap to mount or dynamic plugins config in spec
 	if p.ConfigMap == nil && (backstage.Spec.Application == nil ||
-		(backstage.Spec.Application.DynamicPluginsConfigMapName == "" && len(backstage.Spec.Application.DynamicPlugins) == 0)) {
+		(backstage.Spec.Application.DynamicPluginsConfigMapName == "" &&
+			len(backstage.Spec.Application.DynamicPlugins) == 0)) {
 		// No dynamic plugins configuration, nothing to do
 		return nil
 	}
@@ -226,15 +239,19 @@ func (p *DynamicPlugins) updateAndValidate(backstage api.Backstage, scheme *runt
 
 	if p.enabledPluginsCM != nil {
 
-		if err := deployment.mountFilesFrom(containersFilter{names: []string{dynamicPluginInitContainerName}}, ConfigMapObjectKind,
-			p.enabledPluginsCM.Name, initContainer.WorkingDir, "packages.txt", true, utils.SortedKeys(p.enabledPluginsCM.Data)); err != nil {
+		if err := deployment.mountFilesFrom(
+			containersFilter{names: []string{dynamicPluginInitContainerName}}, ConfigMapObjectKind,
+			p.enabledPluginsCM.Name, initContainer.WorkingDir, PackagesFile, true, utils.SortedKeys(p.enabledPluginsCM.Data),
+		); err != nil {
 			return fmt.Errorf("failed to mount dynamic plugins configMap: %w", err)
 		}
 		return nil
 	}
 
-	if err := deployment.mountFilesFrom(containersFilter{names: []string{dynamicPluginInitContainerName}}, ConfigMapObjectKind,
-		p.ConfigMap.Name, initContainer.WorkingDir, DynamicPluginsFile, true, utils.SortedKeys(p.ConfigMap.Data)); err != nil {
+	if err := deployment.mountFilesFrom(
+		containersFilter{names: []string{dynamicPluginInitContainerName}}, ConfigMapObjectKind,
+		p.ConfigMap.Name, initContainer.WorkingDir, DynamicPluginsFile, true, utils.SortedKeys(p.ConfigMap.Data),
+	); err != nil {
 		return fmt.Errorf("failed to mount dynamic plugins configMap: %w", err)
 	}
 
@@ -260,7 +277,7 @@ func (p DynaPlugin) IsDisabled() bool {
 
 // Dependencies returns a list of plugin dependencies
 func (p *DynamicPlugins) Dependencies() ([]PluginDependency, error) {
-	//ps := p.dynaPlugins
+	// ps := p.dynaPlugins
 	ps, err := GetPluginsData(p.ConfigMap)
 	if err != nil {
 		return nil, err

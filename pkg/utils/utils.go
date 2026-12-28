@@ -1,3 +1,9 @@
+// Package utils holds helpers with no Kubernetes dependencies.
+//
+// Keep it that way. Go links at package granularity, so a single Kubernetes
+// import here is paid for by every importer - including the plugin-installer
+// binary, which only wants the env var helpers. Anything needing apimachinery,
+// controller-runtime or kustomize belongs in pkg/utils/kubeutils.
 package utils
 
 import (
@@ -13,18 +19,6 @@ import (
 	"strings"
 
 	"golang.org/x/exp/maps"
-
-	kyaml "sigs.k8s.io/kustomize/kyaml/yaml"
-	"sigs.k8s.io/kustomize/kyaml/yaml/merge2"
-
-	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
-
-	"k8s.io/apimachinery/pkg/runtime/schema"
-
-	"k8s.io/apimachinery/pkg/runtime"
-	"sigs.k8s.io/controller-runtime/pkg/client"
-
-	"k8s.io/apimachinery/pkg/util/yaml"
 )
 
 const maxK8sResourceNameLength = 63
@@ -54,14 +48,8 @@ func GenerateLabel(labels *map[string]string, name string, value string) {
 	(*labels)[name] = value
 }
 
-func AddAnnotation(object client.Object, name string, value string) {
-	if object.GetAnnotations() == nil {
-		object.SetAnnotations(map[string]string{})
-	}
-	object.GetAnnotations()[name] = value
-}
-
-// GenerateRuntimeObjectName generates name using BackstageCR name and objectType which is ConfigObject Key without '.yaml' (like 'deployment')
+// GenerateRuntimeObjectName generates name using BackstageCR name and objectType which is ConfigObject Key without
+// '.yaml' (like 'deployment')
 func GenerateRuntimeObjectName(backstageCRName string, objectType string) string {
 	return fmt.Sprintf("%s-%s", objectType, backstageCRName)
 }
@@ -84,62 +72,6 @@ func BackstageDbAppLabelValue(backstageName string) string {
 	return fmt.Sprintf("%s-%s", BackstageDBAppName, backstageName)
 }
 
-// ReadYamls reads and unmarshalls yaml with potentially multiple objects of the same type
-// manifest - yaml content
-// platformPatch - yaml content with platform specific patch, to be merged with manifest if exists
-// scheme - runtime.Scheme
-func ReadYamls(manifest []byte, platformPatch []byte, scheme runtime.Scheme) ([]client.Object, error) {
-	sep := regexp.MustCompile(`(?m)^---\s*$`)
-	rawDocs := sep.Split(string(manifest), -1)
-
-	objects := []client.Object{}
-	for _, raw := range rawDocs {
-		doc := strings.TrimSpace(raw)
-		if doc == "" {
-			continue
-		}
-
-		mergedDoc := doc
-		if platformPatch != nil {
-			m, err := merge2.MergeStrings(string(platformPatch), doc, false, kyaml.MergeOptions{})
-			if err != nil {
-				return nil, fmt.Errorf("failed to merge platform patch: %w", err)
-			}
-			mergedDoc = m
-		}
-
-		u := &unstructured.Unstructured{}
-		if err := yaml.Unmarshal([]byte(mergedDoc), &u.Object); err != nil {
-			return nil, fmt.Errorf("failed to unmarshal YAML to unstructured: %w", err)
-		}
-
-		// Try to instantiate a typed object from scheme using the Unstructured's GVK.
-		var typed client.Object
-		gvk := u.GroupVersionKind()
-		if obj, err := (&scheme).New(gvk); err == nil {
-			// Convert unstructured map into the concrete object returned by scheme.
-			if err := runtime.DefaultUnstructuredConverter.FromUnstructured(u.Object, obj); err != nil {
-				return nil, fmt.Errorf("convert to typed object %v: %w", gvk, err)
-			}
-			co, ok := obj.(client.Object)
-			if !ok {
-				return nil, fmt.Errorf("converted object does not implement client.Object, type=%T", obj)
-			}
-			typed = co
-		} else {
-			return nil, fmt.Errorf("create new object from scheme for GVK %v: %w", gvk, err)
-		}
-
-		if err := checkObjectKind(typed, &scheme); err != nil {
-			return nil, err
-		}
-
-		objects = append(objects, typed)
-	}
-
-	return objects, nil
-}
-
 // ReadPlatformPatch reads the platform-specific patch file if it exists
 func ReadPlatformPatch(path string, platformExt string) ([]byte, error) {
 	fpath := filepath.Clean(path + "." + platformExt)
@@ -151,30 +83,6 @@ func ReadPlatformPatch(path string, platformExt string) ([]byte, error) {
 		return nil, fmt.Errorf("failed to read platform patch: %w", err)
 	}
 	return b, nil
-}
-
-func checkObjectKind(object client.Object, scheme *runtime.Scheme) error {
-	gvks, _, err := scheme.ObjectKinds(object)
-	if err != nil {
-		return fmt.Errorf("failed to obtain object Kind: %w", err)
-	}
-
-	for _, gvk := range gvks {
-		if object.GetObjectKind().GroupVersionKind() == gvk {
-			return nil
-		}
-	}
-
-	return fmt.Errorf("GroupVersionKind not match, found: %v, expected: %v", object.GetObjectKind().GroupVersionKind(), gvks)
-
-}
-
-func GetObjectKind(object client.Object, scheme *runtime.Scheme) *schema.GroupVersionKind {
-	gvks, _, err := scheme.ObjectKinds(object)
-	if err != nil {
-		return nil
-	}
-	return &gvks[0]
 }
 
 func DefFile(key string) string {
@@ -262,4 +170,27 @@ func ParseCommaSeparated(input string) []string {
 		}
 	}
 	return result
+}
+
+// HasSchemePrefix checks if url starts with the given URI scheme (case-insensitive per RFC 3986).
+// URI schemes are case-insensitive, so this handles FILE:, File:, OCI://, oci://, HTTPS://, etc.
+// Local path prefix "./" is NOT a URI scheme and should be checked case-sensitively.
+func HasSchemePrefix(url, scheme string) bool {
+	if len(url) < len(scheme) {
+		return false
+	}
+	return strings.EqualFold(url[:len(scheme)], scheme)
+}
+
+func IsYamlFile(filename string) bool {
+	ext := filepath.Ext(filename)
+	return ext == ".yaml" || ext == ".yml"
+}
+
+func DirectoryExists(path string) bool {
+	info, err := os.Stat(path)
+	if os.IsNotExist(err) {
+		return false
+	}
+	return info.IsDir()
 }

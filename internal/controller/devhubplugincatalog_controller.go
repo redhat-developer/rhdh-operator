@@ -42,6 +42,14 @@ type DevHubPluginCatalogReconciler struct {
 // Reconcile handles any DevHubPluginCatalog change by reconciling ALL catalogs
 func (r *DevHubPluginCatalogReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
 	lg := log.FromContext(ctx)
+
+	// Refuse out-of-namespace triggers outright
+	if req.Namespace != r.OperatorNamespace {
+		lg.V(1).Info("ignoring DevHubPluginCatalog outside the operator namespace",
+			"namespace", req.Namespace, "name", req.Name)
+		return ctrl.Result{}, nil
+	}
+
 	lg.V(1).Info("Reconciling DevHubPluginCatalog", "name", req.Name)
 
 	// 1. List catalogs in operator namespace only

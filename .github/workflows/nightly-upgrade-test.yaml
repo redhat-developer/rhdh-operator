@@ -14,10 +14,6 @@ jobs:
       matrix:
         # Only adjacent upgrade paths are supported; skipping versions is not recommended.
         include:
-          - from_branch: release-1.8
-            to_branch: release-1.9
-          - from_branch: release-1.9
-            to_branch: release-1.10
           - from_branch: release-1.10
             to_branch: release-2.1
           - from_branch: release-2.1
@@ -31,7 +27,7 @@ jobs:
       CONTAINER_ENGINE: podman
     steps:
       - name: Remove unnecessary files to free up disk space
-        uses: endersonmenezes/free-disk-space@8b8cd4e2277836962939a8f3b4ea0ee4bc006156 # v4
+        uses: endersonmenezes/free-disk-space@4516616667e257a13e9a7738695253958f4bb4c6 # v4
         with:
           remove_android: true
           remove_dotnet: true
@@ -44,7 +40,7 @@ jobs:
           fetch-depth: 0
 
       - name: Setup Go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version-file: 'go.mod'
 
@@ -83,6 +79,9 @@ jobs:
           cat <<EOF > /tmp/kind-config.yaml
           apiVersion: kind.x-k8s.io/v1alpha4
           kind: Cluster
+          networking:
+            disableDefaultCNI: true
+            podSubnet: "192.168.0.0/16"
           nodes:
             - role: control-plane
               # extraMounts:
@@ -112,7 +111,13 @@ jobs:
         with:
           cluster_name: test-cluster
           config: /tmp/kind-config.yaml
+          # Nodes stay NotReady until a CNI is installed, so don't wait here.
+          wait: "0"
           ignore_failed_clean: true
+
+      - name: Install Calico CNI (NetworkPolicy enforcement)
+        if: ${{ steps.operator-image-existence-checker.outputs.FROM_OPERATOR_IMAGE_EXISTS == 'true' && steps.operator-image-existence-checker.outputs.TO_OPERATOR_IMAGE_EXISTS == 'true' }}
+        run: ./hack/install-calico.sh
 
       - name: Install Ingress Controller
         if: ${{ steps.operator-image-existence-checker.outputs.FROM_OPERATOR_IMAGE_EXISTS == 'true' && steps.operator-image-existence-checker.outputs.TO_OPERATOR_IMAGE_EXISTS == 'true' }}

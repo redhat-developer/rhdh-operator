@@ -29,7 +29,7 @@ func (r *BackstageReconciler) addWatchers(b *builder.Builder) error {
 			MatchExpressions: []metav1.LabelSelectorRequirement{
 				{
 					Key:      model.ExtConfigSyncLabel,
-					Values:   []string{"true"},
+					Values:   []string{stringTrue},
 					Operator: metav1.LabelSelectorOpIn,
 				},
 			},

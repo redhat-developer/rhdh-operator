@@ -214,7 +214,7 @@ func removeStatusCondition(backstage *api.Backstage, condType api.BackstageCondi
 }
 
 func isIdled(backstage *api.Backstage) bool {
-	return backstage.GetAnnotations()[model.IdleAnnotation] == "true"
+	return backstage.GetAnnotations()[model.IdleAnnotation] == stringTrue
 }
 
 // setEnabledPlugins sets the list of enabled plugin names in status.

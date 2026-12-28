@@ -29,6 +29,7 @@ func setupMonitorTestReconciler() BackstageReconciler {
 	}
 }
 
+//nolint:unparam // fixed test fixtures: every caller passes "test-bs"/"test-ns"
 func createTestBackstage(name, namespace string, monitoringEnabled bool) *api.Backstage {
 	backstage := &api.Backstage{
 		ObjectMeta: metav1.ObjectMeta{
