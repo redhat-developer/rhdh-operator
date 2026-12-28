@@ -114,14 +114,11 @@ type Monitoring struct {
 
 // Application defines configuration for the Backstage application.
 type Application struct {
-	// References to existing app-configs ConfigMap objects, that will be mounted as files in the specified mount path.
-	// Each element can be a reference to any ConfigMap or Secret,
-	// and will be mounted inside the main application container under a specified mount directory.
-	// Additionally, each file will be passed as a `--config /mount/path/to/configmap/key` to the
-	// main container args in the order of the entries defined in the AppConfigs list.
-	// But bear in mind that for a single ConfigMap element containing several filenames,
-	// the order in which those files will be appended to the main container args cannot be guaranteed.
-	// So if you want to pass multiple app-config files, it is recommended to pass one ConfigMap per app-config file.
+	// Application configuration. Supports two methods: ConfigMaps (external references) or Inline (YAML in CR).
+	// ConfigMaps are mounted as files and passed as --config arguments in definition order.
+	// Inline config is merged with ConfigMaps based on injectionOrder: ConfigMaps (default) → Inline → ConfigMaps (post-spec).
+	// Use ConfigMaps for large configs (>1MB) or when separating concerns. Use Inline for simple, self-contained configs.
+	// Do not store secrets here - use ExtraEnvs or ExtraFiles instead.
 	// +optional
 	AppConfig *AppConfig `json:"appConfig,omitempty"`
 
@@ -153,20 +150,22 @@ type Application struct {
 	Route *Route `json:"route,omitempty"`
 }
 
+// AppConfig defines Backstage application configuration using ConfigMaps, Inline YAML, or both.
 type AppConfig struct {
 	// Mount path for all app-config files listed in the ConfigMapRefs field
 	// +optional
 	// +kubebuilder:default=/opt/app-root/src
 	MountPath string `json:"mountPath,omitempty"`
 
-	// List of ConfigMaps storing the app-config files. Will be mounted as files under the MountPath specified.
-	// For each item in this array, if a key is not specified, it means that all keys in the ConfigMap will be mounted as files.
-	// Otherwise, only the specified key will be mounted as a file.
-	// Bear in mind not to put sensitive data in those ConfigMaps. Instead, your app-config content can reference
-	// environment variables (which you can set with the ExtraEnvs field) and/or include extra files (see the ExtraFiles field).
-	// More details on https://backstage.io/docs/conf/writing/.
+	// ConfigMaps storing app-config files. Mounted as files under MountPath.
+	// If key is not specified, all keys in the ConfigMap are mounted as files.
+	// Supports injectionOrder field to control merge order relative to Inline config.
 	// +optional
 	ConfigMaps []FileObjectRef `json:"configMaps,omitempty"`
+
+	// Inline app-config YAML content defined directly in the CR.
+	// +optional
+	Inline *string `json:"inline,omitempty"`
 }
 
 type ExtraFiles struct {
@@ -248,6 +247,14 @@ type FileObjectRef struct {
 	// +kubebuilder:validation:MinItems=1
 	// +kubebuilder:validation:XValidation:rule="!(size(self) != 1 && self[0]==\"*\")",message="If '*' is specified, no other container names are allowed"
 	Containers []string `json:"containers,omitempty"`
+
+	// Controls merge order for app-config ConfigMaps. Valid value: "post-spec".
+	// By default (omitted), ConfigMaps merge before inline config.
+	// Set to "post-spec" to merge this ConfigMap after inline config, allowing it to override inline values.
+	// Only applicable to ConfigMaps in spec.application.appConfig.configMaps. Ignored for extraFiles and secrets.
+	// +optional
+	// +kubebuilder:validation:Enum=post-spec
+	InjectionOrder *string `json:"injectionOrder,omitempty"`
 }
 
 type PvcRef struct {

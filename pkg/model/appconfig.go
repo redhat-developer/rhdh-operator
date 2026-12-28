@@ -17,8 +17,11 @@ import (
 )
 
 const (
-	PluginsAppConfigFile = "app-config.dynamic-plugins.yaml"
-	PluginsAppConfigName = "plugins-appconfig"
+	PluginsAppConfigFile   = "app-config.dynamic-plugins.yaml"
+	PluginsAppConfigName   = "plugins-appconfig"
+	InlineAppConfigName    = "inline-appconfig"
+	InlineAppConfigFile    = "app-config.inline.yaml"
+	InjectionOrderPostSpec = "post-spec"
 )
 
 type AppConfigFactory struct{}
@@ -62,6 +65,15 @@ func (b *AppConfig) addToModel(model *BackstageModel, backstage api.Backstage,
 		b.ConfigMaps = &multiobject.MultiObject{Items: []client.Object{}}
 	}
 
+	// Create ConfigMap from inline config if present (ADR-013)
+	if hasInlineConfig(backstage) {
+		inlineCM, err := createInlineConfigMap(backstage.Namespace, *backstage.Spec.Application.AppConfig.Inline)
+		if err != nil {
+			return err
+		}
+		b.ConfigMaps.Items = append(b.ConfigMaps.Items, inlineCM)
+	}
+
 	// Always add to model so updateAndValidate is called (may process spec ConfigMaps)
 	model.setRuntimeObject(b)
 
@@ -97,7 +109,7 @@ func (b *AppConfig) addPluginsAppConfig(namespace string) error {
 	pluginsCM := &corev1.ConfigMap{
 		TypeMeta: metav1.TypeMeta{
 			APIVersion: corev1.SchemeGroupVersion.String(),
-			Kind:       "ConfigMap",
+			Kind:       ConfigMapObjectKind,
 		},
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      PluginsAppConfigName,
@@ -123,26 +135,64 @@ func (b *AppConfig) updateAndValidate(backstage api.Backstage, scheme *runtime.S
 
 	b.setMetaInfo(backstage, scheme)
 
-	// Process ConfigMaps from config files
-	if b.ConfigMaps != nil {
-		for _, item := range b.ConfigMaps.Items {
-			cm, ok := item.(*corev1.ConfigMap)
-			if !ok {
-				return fmt.Errorf("payload is not ConfigMap kind: %T", item)
-			}
+	// Compute renamed inline ConfigMap name after setMetaInfo (ADR-013)
+	var inlineCMName string
+	if hasInlineConfig(backstage) {
+		inlineCMName = DefaultMultiObjectName("appconfig", backstage.Name, InlineAppConfigName)
+	}
 
-			err := updatePodWithAppConfig(b.model.getDeployment(), cm.Name,
-				b.model.getDeployment().defaultMountPath(), "", true, utils.SortedKeys(cm.Data))
+	// b.ConfigMaps is always initialized in addToModel (either from config or empty)
+	// Process ConfigMaps from config files (base/flavours), but skip inline ConfigMap
+	for _, item := range b.ConfigMaps.Items {
+		cm, ok := item.(*corev1.ConfigMap)
+		if !ok {
+			return fmt.Errorf("payload is not ConfigMap kind: %T", item)
+		}
+
+		// Skip inline ConfigMap - it will be processed in phase 2
+		if cm.Name == inlineCMName {
+			continue
+		}
+
+		err := updatePodWithAppConfig(b.model.getDeployment(), cm.Name,
+			b.model.getDeployment().defaultMountPath(), "", true, utils.SortedKeys(cm.Data))
+		if err != nil {
+			return err
+		}
+	}
+
+	// Process user-provided ConfigMaps in correct order (ADR-013)
+	if backstage.Spec.Application != nil && backstage.Spec.Application.AppConfig != nil {
+		// Phase 1: Spec ConfigMaps without injectionOrder: post-spec
+		if backstage.Spec.Application.AppConfig.ConfigMaps != nil {
+			for _, specCm := range backstage.Spec.Application.AppConfig.ConfigMaps {
+				if specCm.InjectionOrder != nil && *specCm.InjectionOrder == InjectionOrderPostSpec {
+					continue
+				}
+				mp, wSubpath := deployment.mountPath(specCm.MountPath, specCm.Key, backstage.Spec.Application.AppConfig.MountPath)
+				err := updatePodWithAppConfig(deployment, specCm.Name,
+					mp, specCm.Key, wSubpath, b.model.ExternalConfig.AppConfigKeys[specCm.Name])
+				if err != nil {
+					return err
+				}
+			}
+		}
+
+		// Phase 2: Inline ConfigMap (if it exists)
+		if inlineCMName != "" {
+			err := updatePodWithAppConfig(deployment, inlineCMName,
+				deployment.defaultMountPath(), "", true, []string{InlineAppConfigFile})
 			if err != nil {
 				return err
 			}
 		}
 
-		// Process ConfigMaps from CR spec
-		if backstage.Spec.Application != nil &&
-			backstage.Spec.Application.AppConfig != nil &&
-			backstage.Spec.Application.AppConfig.ConfigMaps != nil {
+		// Phase 3: Spec ConfigMaps with injectionOrder: post-spec
+		if backstage.Spec.Application.AppConfig.ConfigMaps != nil {
 			for _, specCm := range backstage.Spec.Application.AppConfig.ConfigMaps {
+				if specCm.InjectionOrder == nil || *specCm.InjectionOrder != InjectionOrderPostSpec {
+					continue
+				}
 				mp, wSubpath := deployment.mountPath(specCm.MountPath, specCm.Key, backstage.Spec.Application.AppConfig.MountPath)
 				err := updatePodWithAppConfig(deployment, specCm.Name,
 					mp, specCm.Key, wSubpath, b.model.ExternalConfig.AppConfigKeys[specCm.Name])
@@ -221,4 +271,33 @@ func toStringKeyedMap(v interface{}) map[string]interface{} {
 		return result
 	}
 	return nil
+}
+
+// hasInlineConfig checks if backstage CR has inline app-config defined
+func hasInlineConfig(backstage api.Backstage) bool {
+	return backstage.Spec.Application != nil &&
+		backstage.Spec.Application.AppConfig != nil &&
+		backstage.Spec.Application.AppConfig.Inline != nil &&
+		*backstage.Spec.Application.AppConfig.Inline != ""
+}
+
+// createInlineConfigMap creates a ConfigMap from inline YAML content
+func createInlineConfigMap(namespace string, inlineYAML string) (*corev1.ConfigMap, error) {
+	// Validate YAML syntax
+	var testData interface{}
+	if err := yaml.Unmarshal([]byte(inlineYAML), &testData); err != nil {
+		return nil, fmt.Errorf("invalid YAML in inline app-config: %w", err)
+	}
+
+	return &corev1.ConfigMap{
+		TypeMeta: metav1.TypeMeta{
+			APIVersion: corev1.SchemeGroupVersion.String(),
+			Kind:       "ConfigMap",
+		},
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      InlineAppConfigName,
+			Namespace: namespace,
+		},
+		Data: map[string]string{InlineAppConfigFile: inlineYAML},
+	}, nil
 }
