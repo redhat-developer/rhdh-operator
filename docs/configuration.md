@@ -767,7 +767,6 @@ Each plugin can be configured with the following fields:
     - `https://example.com/plugin.tgz` - HTTPS URL (use with `integrity` field)
     - `ref://plugin-name` - Reference from the default catalog
     - `@scope/package-name` - npm package
-    - `./dynamic-plugins/dist/plugin` - Pre-bundled plugin in container image
   - **Development/Testing Only:**
     - `http://example.com/plugin.tgz` - HTTP URL (blocked by default, vulnerable to MITM)
     - `file:/path/to/plugin` - Absolute file path (blocked by default, no integrity verification)
@@ -782,7 +781,7 @@ Each plugin can be configured with the following fields:
 
 Since version 2.2.0, the operator enforces secure package sources by default to prevent security vulnerabilities. In earlier versions, `file:` and `http://` URLs were allowed without restriction.
 
-- ✅ **Allowed in production:** `oci://` with digest, `https://`, `ref://`, npm packages, `./` paths
+- ✅ **Allowed in production:** `oci://` with digest, `https://`, `ref://`, npm packages
 - ❌ **Blocked by default:** `file:` URLs (no integrity verification), `http://` URLs (MITM attacks)
 
 If you use `file:` or `http://` package URLs, reconciliation will fail with an error message indicating the plugin name and suggesting alternatives.
