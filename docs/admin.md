@@ -152,11 +152,11 @@ oc create configmap plugin-registry-mirror \
 
 **Verifying mirror transformation:**
 
-With operator dynamic-plugin processing enabled (`OPERATOR_DP_PROCESSING=true`), verify that mirror transformation is working by checking the generated `packages.txt` in the operator-managed ConfigMap:
+With operator dynamic-plugin processing enabled (`OPERATOR_DP_PROCESSING=true`), verify that mirror transformation is working by checking the generated `packages.yaml` in the operator-managed ConfigMap:
 
 ```bash
 kubectl get configmap backstage-dynamic-plugins-<cr-name> -n <namespace> \
-  -o jsonpath='{.data.packages\.txt}{"\n"}'
+  -o jsonpath='{.data.packages\.yaml}{"\n"}'
 ```
 
 The output shows the full mirrored OCI package URLs. For example, with the mirror configuration above:
