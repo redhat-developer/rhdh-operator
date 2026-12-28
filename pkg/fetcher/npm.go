@@ -11,6 +11,7 @@ import (
 	"hash"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 )
@@ -20,29 +21,46 @@ type NPMFetcher struct {
 	registryURL        string
 	authToken          string
 	skipIntegrityCheck bool
+	sec                Security
 	client             *http.Client
 }
 
 // NPMOption configures the NPM fetcher
 type NPMOption func(*NPMFetcher)
 
-// NewNPMFetcher creates a new NPM fetcher
+// NewNPMFetcher creates a new NPM fetcher.
+//
+// The fetcher owns its http.Client rather than sharing http.DefaultClient, so that the
+// redirect policy in Security applies here without reaching every other user of the
+// default client in the process. The redirect check matters more on this path than
+// elsewhere: requests carry an Authorization bearer token, and net/http decides whether
+// to forward that header across a redirect by comparing hosts only - the scheme is not
+// part of the test - so a same-host HTTPS-to-HTTP redirect would otherwise put the
+// token on the wire in cleartext. See authorize for the second guard on the same risk,
+// covering the plaintext registry the redirect policy deliberately permits.
 func NewNPMFetcher(opts ...NPMOption) *NPMFetcher {
 	f := &NPMFetcher{
 		registryURL: "https://registry.npmjs.org",
-		client:      http.DefaultClient,
 	}
 	for _, opt := range opts {
 		opt(f)
 	}
+	f.client = f.sec.httpClient()
 	return f
 }
 
-// WithNPMRegistry sets the NPM registry URL
-func WithNPMRegistry(url string) NPMOption {
+// WithNPMSecurity applies shared transport security settings (see Security).
+func WithNPMSecurity(sec Security) NPMOption {
 	return func(f *NPMFetcher) {
-		if url != "" {
-			f.registryURL = strings.TrimSuffix(url, "/")
+		f.sec = sec
+	}
+}
+
+// WithNPMRegistry sets the NPM registry URL
+func WithNPMRegistry(registryURL string) NPMOption {
+	return func(f *NPMFetcher) {
+		if registryURL != "" {
+			f.registryURL = strings.TrimSuffix(registryURL, "/")
 		}
 	}
 }
@@ -117,6 +135,68 @@ func (f *NPMFetcher) Fetch(ctx context.Context, pkg string, destDir string) erro
 	return f.FetchWithIntegrity(ctx, pkg, destDir, "")
 }
 
+// isHTTPS reports whether rawURL uses the https scheme. An unparseable URL is treated
+// as not secure; the request itself will fail later with a clearer error.
+func isHTTPS(rawURL string) bool {
+	u, err := url.Parse(rawURL)
+	return err == nil && u.Scheme == schemeHTTPS
+}
+
+// checkTarballURL refuses a tarball URL weaker than the response that supplied it.
+//
+// The registry URL is a declared endpoint - the user chose it through NPM_REGISTRY or
+// the registry= line of a mounted .npmrc - so a plaintext one is their decision to make
+// and is not second-guessed here. The tarball URL is different: the registry picks it
+// and returns it in the metadata document. An HTTPS registry handing back an http://
+// tarball is the same silent downgrade as a 302 to plaintext, just delivered in JSON
+// rather than a Location header, and the redirect policy cannot see it.
+//
+// metadataURL must be where the metadata actually arrived from, not what was configured.
+// A plaintext registry that upgrades to HTTPS with a 301 is an ordinary server setup,
+// and it leaves the two disagreeing: the declared URL still says http, while the
+// document in hand came over TLS. Comparing against the declared URL there would admit
+// exactly the http -> https -> http sequence checkRedirect refuses.
+func (f *NPMFetcher) checkTarballURL(tarballURL, metadataURL string) error {
+	if isHTTPS(tarballURL) || !isHTTPS(metadataURL) {
+		return nil
+	}
+	// Only scheme://host is reported: an npm tarball URL may be a presigned CDN link
+	// whose signature lives in the query string.
+	return fmt.Errorf("refusing to download over plaintext from %s: the HTTPS registry %s "+
+		"pointed the download at a non-HTTPS URL", safeURLString(tarballURL), safeURLString(metadataURL))
+}
+
+// responseURL is the URL a response was finally served from, after any redirects, so
+// that a policy decision is made against the connection that actually happened rather
+// than the one that was requested.
+func responseURL(resp *http.Response, fallback string) string {
+	if resp.Request == nil || resp.Request.URL == nil {
+		return fallback
+	}
+	return resp.Request.URL.String()
+}
+
+// authorize adds the registry credential, but never over a plaintext connection.
+//
+// Choosing a plaintext registry is an explicit decision; disclosing the token on the
+// wire is not an obvious consequence of it. Dropping the header costs nothing for an
+// unauthenticated local registry and turns the authenticated case into a clean 401
+// rather than a leaked credential.
+//
+// This is the first of two layers. plaintextAuthGuard in the client's RoundTripper
+// catches what this cannot: net/http fills an empty Authorization header from URL
+// userinfo, so simply withholding the token here would hand a password embedded in the
+// registry URL straight to the same plaintext request.
+func (f *NPMFetcher) authorize(req *http.Request, rawURL string) {
+	if f.authToken == "" {
+		return
+	}
+	if !isHTTPS(rawURL) {
+		return
+	}
+	req.Header.Set("Authorization", "Bearer "+f.authToken)
+}
+
 // FetchWithIntegrity downloads NPM package with optional integrity verification
 func (f *NPMFetcher) FetchWithIntegrity(ctx context.Context, pkg string, destDir string, userIntegrity string) error {
 	// Parse package name and version
@@ -148,18 +228,20 @@ func (f *NPMFetcher) FetchWithIntegrity(ctx context.Context, pkg string, destDir
 	if err != nil {
 		return fmt.Errorf("failed to create request: %w", err)
 	}
-	if f.authToken != "" {
-		req.Header.Set("Authorization", "Bearer "+f.authToken)
-	}
+	f.authorize(req, tarballURL)
 
 	resp, err := f.client.Do(req)
 	if err != nil {
-		return fmt.Errorf("failed to download %s: %w", tarballURL, err)
+		if policyErr := unwrapRedirectPolicy(err); policyErr != nil {
+			return policyErr
+		}
+		return fmt.Errorf("failed to download %s from %s: %w",
+			pkg, safeURLString(tarballURL), redactURLError(err))
 	}
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("HTTP %d for %s", resp.StatusCode, tarballURL)
+		return fmt.Errorf("HTTP %d downloading %s from %s", resp.StatusCode, pkg, safeURLString(tarballURL))
 	}
 
 	// Read body into memory for integrity check
@@ -191,13 +273,14 @@ func (f *NPMFetcher) resolveLatestVersion(ctx context.Context, name string) (str
 		return "", err
 	}
 	req.Header.Set("Accept", "application/json")
-	if f.authToken != "" {
-		req.Header.Set("Authorization", "Bearer "+f.authToken)
-	}
+	f.authorize(req, metaURL)
 
 	resp, err := f.client.Do(req)
 	if err != nil {
-		return "", fmt.Errorf("failed to fetch NPM metadata for %s: %w", name, err)
+		if policyErr := unwrapRedirectPolicy(err); policyErr != nil {
+			return "", policyErr
+		}
+		return "", fmt.Errorf("failed to fetch NPM metadata for %s: %w", name, redactURLError(err))
 	}
 	defer func() { _ = resp.Body.Close() }()
 
@@ -231,13 +314,15 @@ func (f *NPMFetcher) getVersionMetadata(ctx context.Context,
 		return "", "", err
 	}
 	req.Header.Set("Accept", "application/json")
-	if f.authToken != "" {
-		req.Header.Set("Authorization", "Bearer "+f.authToken)
-	}
+	f.authorize(req, versionURL)
 
 	resp, err := f.client.Do(req)
 	if err != nil {
-		return "", "", fmt.Errorf("failed to fetch NPM version metadata for %s@%s: %w", name, version, err)
+		if policyErr := unwrapRedirectPolicy(err); policyErr != nil {
+			return "", "", policyErr
+		}
+		return "", "", fmt.Errorf("failed to fetch NPM version metadata for %s@%s: %w",
+			name, version, redactURLError(err))
 	}
 	defer func() { _ = resp.Body.Close() }()
 
@@ -257,6 +342,12 @@ func (f *NPMFetcher) getVersionMetadata(ctx context.Context,
 
 	if versionMeta.Dist.Tarball == "" {
 		return "", "", fmt.Errorf("no tarball URL found for %s@%s", name, version)
+	}
+
+	// Checked here rather than at the call site: this is the only place that knows both
+	// the tarball URL and the connection it was handed over.
+	if err := f.checkTarballURL(versionMeta.Dist.Tarball, responseURL(resp, versionURL)); err != nil {
+		return "", "", err
 	}
 
 	return versionMeta.Dist.Tarball, versionMeta.Dist.Integrity, nil

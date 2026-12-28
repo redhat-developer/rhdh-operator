@@ -466,6 +466,88 @@ func TestName(t *testing.T) {
 			package_: "oci://quay.io/rhdh/multi-plugin:1.0!plugin-v2!beta",
 			expected: "plugin-v2!beta",
 		},
+		// file: URL tests
+		{
+			name:     "file: URL lowercase",
+			package_: "file:/path/to/backstage-plugin-custom",
+			expected: "backstage-plugin-custom",
+		},
+		{
+			name:     "file: URL uppercase",
+			package_: "FILE:/path/to/backstage-plugin-custom",
+			expected: "backstage-plugin-custom",
+		},
+		{
+			name:     "file: URL mixed case",
+			package_: "File:/absolute/path/my-plugin",
+			expected: "my-plugin",
+		},
+		{
+			name:     "file: URL no path",
+			package_: "file:my-plugin",
+			expected: "my-plugin",
+		},
+		{
+			name:     "file: URL directory with trailing slash",
+			package_: "file:/path/to/my-plugin/",
+			expected: "my-plugin",
+		},
+		{
+			name:     "file: URL directory with multiple trailing slashes",
+			package_: "file:/path/to/backstage-plugin-custom///",
+			expected: "backstage-plugin-custom",
+		},
+		{
+			name:     "file: URL relative directory with trailing slash",
+			package_: "file:./plugins/my-plugin/",
+			expected: "my-plugin",
+		},
+		// npm package tests
+		{
+			name:     "npm scoped package with version",
+			package_: "@backstage/plugin-catalog@1.0.0",
+			expected: "plugin-catalog",
+		},
+		{
+			name:     "npm scoped package without version",
+			package_: "@backstage/plugin-techdocs",
+			expected: "plugin-techdocs",
+		},
+		{
+			name:     "npm unscoped package with version",
+			package_: "my-plugin@2.3.4",
+			expected: "my-plugin",
+		},
+		{
+			name:     "npm unscoped package without version",
+			package_: "backstage-plugin-kubernetes",
+			expected: "backstage-plugin-kubernetes",
+		},
+		{
+			name:     "npm scoped package complex version",
+			package_: "@redhat/plugin-foo@1.2.3-beta.4",
+			expected: "plugin-foo",
+		},
+		{
+			name:     "npm prefixed unscoped package with version",
+			package_: "@npm:my-plugin@1.0.0",
+			expected: "my-plugin",
+		},
+		{
+			name:     "npm prefixed unscoped package without version",
+			package_: "@npm:backstage-plugin-kubernetes",
+			expected: "backstage-plugin-kubernetes",
+		},
+		{
+			name:     "npm prefixed scoped package with version",
+			package_: "@npm:@backstage/plugin-catalog@1.0.0",
+			expected: "plugin-catalog",
+		},
+		{
+			name:     "npm prefixed scoped package without version",
+			package_: "@npm:@backstage/plugin-techdocs",
+			expected: "plugin-techdocs",
+		},
 	}
 
 	for _, tt := range tests {
@@ -494,4 +576,73 @@ plugins:
 	_, err := MergePluginsData(defaultData, userData)
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "cannot resolve {{inherit}} reference")
+}
+
+func TestResolveReferencesWithSecurityValidation(t *testing.T) {
+	basePlugins := []DynaPlugin{
+		{Package: "oci://quay.io/rhdh/plugin-a@sha256:abc123"},
+	}
+
+	tests := []struct {
+		name        string
+		plugins     []DynaPlugin
+		envValue    string
+		expectError bool
+		errorMsg    string
+	}{
+		{
+			name: "file: URL rejected in resolved plugins",
+			plugins: []DynaPlugin{
+				{Package: "file:/tmp/plugin.tgz"},
+			},
+			envValue:    "",
+			expectError: true,
+			errorMsg:    "file: URL",
+		},
+		{
+			name: "http:// URL rejected in resolved plugins",
+			plugins: []DynaPlugin{
+				{Package: "http://example.com/plugin.tgz"},
+			},
+			envValue:    "",
+			expectError: true,
+			errorMsg:    "http:// URL",
+		},
+		{
+			name: "file: and http:// allowed with env var",
+			plugins: []DynaPlugin{
+				{Package: "file:/tmp/plugin.tgz"},
+				{Package: "http://example.com/plugin.tgz"},
+			},
+			envValue:    "true",
+			expectError: false,
+		},
+		{
+			name: "safe URLs pass validation",
+			plugins: []DynaPlugin{
+				{Package: "oci://quay.io/plugin@sha256:abc"},
+				{Package: "https://example.com/plugin.tgz"},
+				{Package: "./dynamic-plugins/dist/plugin"},
+			},
+			envValue:    "",
+			expectError: false,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("ALLOW_INSECURE_PACKAGE_URLS", tt.envValue)
+
+			_, err := resolveReferences(tt.plugins, basePlugins, false)
+
+			if tt.expectError {
+				assert.Error(t, err)
+				if tt.errorMsg != "" {
+					assert.Contains(t, err.Error(), tt.errorMsg)
+				}
+			} else {
+				assert.NoError(t, err)
+			}
+		})
+	}
 }

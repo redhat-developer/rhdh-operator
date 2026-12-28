@@ -9,7 +9,7 @@ import (
 
 	"github.com/redhat-developer/rhdh-operator/pkg/model/multiobject"
 	"github.com/redhat-developer/rhdh-operator/pkg/platform"
-	"github.com/redhat-developer/rhdh-operator/pkg/utils"
+	"github.com/redhat-developer/rhdh-operator/pkg/utils/kubeutils"
 
 	"k8s.io/utils/ptr"
 
@@ -176,7 +176,7 @@ func (r *BackstageReconciler) applyObjects(ctx context.Context, objects []model.
 }
 
 func objDispKind(obj client.Object, scheme *runtime.Scheme) string {
-	gvk := utils.GetObjectKind(obj, scheme)
+	gvk := kubeutils.GetObjectKind(obj, scheme)
 	if gvk == nil {
 		return fmt.Sprintf("Unknown kind for: %s", reflect.TypeOf(obj).String())
 	}
