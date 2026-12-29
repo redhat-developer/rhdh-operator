@@ -41,15 +41,15 @@ func ApplyMirror(ref string, mirrors *ImageDigestMirrors, alwaysOCI bool) string
 		return ref // Early return for performance when no mirrors configured
 	}
 
-	hasScheme := strings.HasPrefix(ref, ociPrefix)
-
+	hasScheme := utils.HasSchemePrefix(ref, ociPrefix)
 	// Only mirror OCI images (case-insensitive scheme check per RFC 3986)
-	if !alwaysOCI && !utils.HasSchemePrefix(ref, ociPrefix) {
+	if !alwaysOCI && !hasScheme {
 		return ref
 	}
 
 	// Match on the bare reference, and restore the scheme afterwards only if it came in
-	ociRef := ref[len(ociPrefix):]
+	//ociRef := ref[len(ociPrefix):]
+	ociRef := strings.TrimPrefix(strings.ToLower(ref), ociPrefix)
 
 	// Find the most specific (longest) matching source
 	var bestMatch *ImageDigestMirror
