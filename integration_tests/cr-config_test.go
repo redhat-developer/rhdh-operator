@@ -15,11 +15,13 @@ import (
 	corev1 "k8s.io/api/core/v1"
 
 	"github.com/redhat-developer/rhdh-operator/pkg/utils"
+	"github.com/redhat-developer/rhdh-operator/pkg/utils/kubeutils"
 
 	"github.com/redhat-developer/rhdh-operator/pkg/model"
 
-	"github.com/redhat-developer/rhdh-operator/api"
 	"k8s.io/apimachinery/pkg/types"
+
+	"github.com/redhat-developer/rhdh-operator/api"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -293,7 +295,7 @@ spec:
 			By("get StatefulSet ")
 			ss, err := backstageDeployment(ctx, k8sClient, ns, backstageName)
 			g.Expect(err).To(Not(HaveOccurred()))
-			gvk := utils.GetObjectKind(ss.GetObject(), k8sClient.Scheme())
+			gvk := kubeutils.GetObjectKind(ss.GetObject(), k8sClient.Scheme())
 			g.Expect("StatefulSet").To(Equal(gvk.Kind))
 		}, 30*time.Second, 2*time.Second).Should(Succeed())
 

@@ -20,10 +20,10 @@ import (
 	"testing"
 
 	"github.com/redhat-developer/rhdh-operator/pkg/platform"
+	"github.com/redhat-developer/rhdh-operator/pkg/utils/kubeutils"
 
 	"github.com/redhat-developer/rhdh-operator/api"
 	"github.com/redhat-developer/rhdh-operator/pkg/model/multiobject"
-	"github.com/redhat-developer/rhdh-operator/pkg/utils"
 
 	"github.com/stretchr/testify/assert"
 	corev1 "k8s.io/api/core/v1"
@@ -48,7 +48,7 @@ func TestDefaultPvcs(t *testing.T) {
 	assert.NotNil(t, obj)
 	runtimeObj := obj.Object()
 	assert.Equal(
-		t, utils.GetObjectKind(&corev1.PersistentVolumeClaim{}, testObj.scheme).Kind,
+		t, kubeutils.GetObjectKind(&corev1.PersistentVolumeClaim{}, testObj.scheme).Kind,
 		runtimeObj.GetObjectKind().GroupVersionKind().Kind,
 	)
 	mv, ok := runtimeObj.(*multiobject.MultiObject)

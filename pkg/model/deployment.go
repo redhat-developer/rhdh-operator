@@ -21,6 +21,7 @@ import (
 	"github.com/redhat-developer/rhdh-operator/api"
 
 	"github.com/redhat-developer/rhdh-operator/pkg/utils"
+	"github.com/redhat-developer/rhdh-operator/pkg/utils/kubeutils"
 )
 
 const (
@@ -552,7 +553,7 @@ func mergeDeployments(sources []configSource, scheme runtime.Scheme, platformExt
 	}
 
 	// Parse with platform patch applied
-	objs, err := utils.ReadYamls(mergedYAML, platformPatch, scheme)
+	objs, err := kubeutils.ReadYamls(mergedYAML, platformPatch, scheme)
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse merged deployment: %w", err)
 	}

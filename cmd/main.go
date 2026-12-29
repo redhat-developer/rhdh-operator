@@ -35,6 +35,7 @@ import (
 
 	"github.com/redhat-developer/rhdh-operator/internal/controller"
 	"github.com/redhat-developer/rhdh-operator/pkg/catalog"
+	"github.com/redhat-developer/rhdh-operator/pkg/model"
 	"github.com/redhat-developer/rhdh-operator/pkg/utils"
 
 	configv1 "github.com/openshift/api/config/v1"
@@ -113,9 +114,7 @@ func main() {
 	ctx, cancel := context.WithCancel(ctrl.SetupSignalHandler())
 	defer cancel()
 
-	if metricsAddr != "0" && !secureMetrics {
-		setupLog.Info("Metrics are served over plaintext HTTP. This is only intended for local development.")
-	}
+	logInsecureSettings(metricsAddr, secureMetrics)
 
 	restConfig := ctrl.GetConfigOrDie()
 
@@ -430,6 +429,18 @@ func setupTLSProfileWatcher(
 			cancel()
 		},
 	}).SetupWithManager(mgr)
+}
+
+// logInsecureSettings reports settings that relax a default safeguard
+func logInsecureSettings(metricsAddr string, secureMetrics bool) {
+	if metricsAddr != "0" && !secureMetrics {
+		setupLog.Info("Metrics are served over plaintext HTTP. This is only intended for local development.")
+	}
+
+	if utils.BoolEnvVar(model.AllowInsecurePackageURLsEnvVar, false) {
+		setupLog.Info("ALLOW_INSECURE_PACKAGE_URLS is enabled: dynamic plugins may be installed from http:// and " +
+			"file: URLs. This is only intended for local development.")
+	}
 }
 
 // getOperatorNamespace returns the namespace the operator is running in

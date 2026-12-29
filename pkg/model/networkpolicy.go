@@ -10,6 +10,7 @@ import (
 	"github.com/redhat-developer/rhdh-operator/api"
 	"github.com/redhat-developer/rhdh-operator/pkg/model/multiobject"
 	"github.com/redhat-developer/rhdh-operator/pkg/utils"
+	"github.com/redhat-developer/rhdh-operator/pkg/utils/kubeutils"
 )
 
 // BackstageNetworkPolicyFactory creates BackstageNetworkPolicy instances for the RuntimeObject registry.
@@ -93,7 +94,7 @@ func (b *BackstageNetworkPolicy) setMetaInfo(backstage api.Backstage, scheme *ru
 		replaceLabel(np.Spec.PodSelector.MatchLabels, backstage.Name)
 
 		utils.GenerateLabel(&np.Labels, BackstageAppLabel, objectLabel)
-		utils.AddAnnotation(item, ConfiguredNameAnnotation, item.GetName())
+		kubeutils.AddAnnotation(item, ConfiguredNameAnnotation, item.GetName())
 		item.SetName(DefaultMultiObjectName(namePrefix, backstage.Name, item.GetName()))
 		setMetaInfo(item, backstage, scheme)
 	}

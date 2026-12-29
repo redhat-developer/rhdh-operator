@@ -64,6 +64,8 @@ spec:
               valueFrom:
                 fieldRef:
                   fieldPath: metadata.namespace
+            - name: ALLOW_INSECURE_PACKAGE_URLS
+              value: "false"
           securityContext:
             readOnlyRootFilesystem: true
             allowPrivilegeEscalation: false

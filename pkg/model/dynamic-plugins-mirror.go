@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/redhat-developer/rhdh-operator/pkg/utils"
 	"gopkg.in/yaml.v2"
 )
 
@@ -25,9 +26,9 @@ type ImageDigestMirror struct {
 // Implements IDMS "most specific namespace match" rule: when multiple sources match,
 // the longest/most specific source wins (e.g., quay.io/foo/bar beats quay.io/foo)
 // Works for both tag-based and digest-based references
+// URI schemes are case-insensitive per RFC 3986 (OCI://, oci://, Oci:// all supported)
 //
 // alwaysOCI says whether ref can only ever be an OCI image:
-//
 //   - true for fields that hold nothing else, such as DevHubPluginCatalog
 //     spec.source.ref or the CATALOG_INDEX_IMAGE env var. The oci:// scheme is
 //     optional decoration there, so both forms are mirrored and the result keeps
@@ -41,12 +42,14 @@ func ApplyMirror(ref string, mirrors *ImageDigestMirrors, alwaysOCI bool) string
 	}
 
 	hasScheme := strings.HasPrefix(ref, ociPrefix)
-	if !alwaysOCI && !hasScheme {
+
+	// Only mirror OCI images (case-insensitive scheme check per RFC 3986)
+	if !alwaysOCI && !utils.HasSchemePrefix(ref, ociPrefix) {
 		return ref
 	}
 
 	// Match on the bare reference, and restore the scheme afterwards only if it came in
-	ociRef := strings.TrimPrefix(ref, ociPrefix)
+	ociRef := ref[len(ociPrefix):]
 
 	// Find the most specific (longest) matching source
 	var bestMatch *ImageDigestMirror

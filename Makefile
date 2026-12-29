@@ -215,7 +215,7 @@ gosec: addgosec ## run the gosec scanner for non-test files in this repo
 	$(GOSEC) -no-fail -exclude-generated -fmt $(GOSEC_FMT) -out $(GOSEC_OUTPUT_FILE) ./...
 
 .PHONY: lint
-lint: golangci-lint ## Run golangci-lint linter & yamllint
+lint: golangci-lint vet ## Run golangci-lint linter & go vet
 	$(GOLANGCI_LINT) run --timeout 15m
 
 .PHONY: lint-fix
@@ -275,7 +275,7 @@ local-dynamic-plugins: ## Generate local-test dynamic-plugins.yaml from catalog-
 LABEL ?= quay.expires-after=14d
 PLATFORM ?= linux/amd64
 # renovate: datasource=docker depName=quay.io/konflux-ci/hermeto
-HERMETO_IMAGE ?= quay.io/konflux-ci/hermeto:0.65.1
+HERMETO_IMAGE ?= quay.io/konflux-ci/hermeto:0.66.0
 
 # If you wish to build the manager image targeting other platforms you can use the --platform flag.
 # (i.e. docker build --platform linux/arm64). However, you must enable docker buildKit for it.

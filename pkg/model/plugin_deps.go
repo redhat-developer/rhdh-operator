@@ -8,6 +8,7 @@ import (
 
 	"github.com/redhat-developer/rhdh-operator/api"
 	"github.com/redhat-developer/rhdh-operator/pkg/utils"
+	"github.com/redhat-developer/rhdh-operator/pkg/utils/kubeutils"
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -101,7 +102,7 @@ func ReadPluginDeps(
 		modifiedContent = strings.ReplaceAll(modifiedContent, "{{backstage-ns}}", bsNamespace)
 
 		// Parse the modified content
-		objs, err := utils.ReadYamlContent(modifiedContent)
+		objs, err := kubeutils.ReadYamlContent(modifiedContent)
 
 		if err != nil {
 			return nil, fmt.Errorf("failed to read YAML file %s: %w", file, err)

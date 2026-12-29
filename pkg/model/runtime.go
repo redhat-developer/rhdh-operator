@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/redhat-developer/rhdh-operator/pkg/platform"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+
+	"github.com/redhat-developer/rhdh-operator/pkg/platform"
+	"github.com/redhat-developer/rhdh-operator/pkg/utils/kubeutils"
 
 	"github.com/redhat-developer/rhdh-operator/pkg/model/multiobject"
 
@@ -182,7 +184,7 @@ func InitObjects(
 		// First, try overlay from CR spec
 		overlay, overlayExist := externalConfig.RawConfig[conf.Key]
 		if overlayExist {
-			if objs, err := utils.ReadYamls([]byte(overlay), nil, *scheme); err != nil {
+			if objs, err := kubeutils.ReadYamls([]byte(overlay), nil, *scheme); err != nil {
 				if !errors.Is(err, os.ErrNotExist) {
 					return nil, fmt.Errorf("failed to read overlay config for the key %s, reason: %w", conf.Key, err)
 				}
