@@ -1,4 +1,4 @@
-So # Unified Dockerfile for hermetic builds (Hermeto upstream, Cachi2/Konflux downstream)
+# Unified Dockerfile for hermetic builds (Hermeto upstream, Cachi2/Konflux downstream)
 # and standard non-hermetic builds (make image-build)
 
 #@follow_tag(registry.redhat.io/rhel10/go-toolset:latest)
