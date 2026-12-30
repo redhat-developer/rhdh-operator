@@ -84,6 +84,7 @@ The mirror configuration uses the same format and matching rules as OpenShift's 
 
 - The operator reads mirror configuration from an optional ConfigMap mounted at `/plugins-mirror/mirrors.yaml`
 - Plugin package URLs with `oci://` prefix are transformed using IDMS-style matching rules before being written to the init container's package list
+- The same configuration is applied to the plugin catalog index, in both places it is pulled from: the `spec.source.ref` of every `DevHubPluginCatalog` (fetched by the operator), and the `CATALOG_INDEX_IMAGE` of the init container (which extracts catalog entities for the Extensions UI). This covers the default catalog shipped with the operator
 - Only OCI URLs are transformed - npm packages, HTTP URLs, and file paths remain unchanged
 - The transformed URLs are visible in the Backstage CR status under `status.plugins`
 

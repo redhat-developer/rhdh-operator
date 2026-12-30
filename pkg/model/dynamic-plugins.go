@@ -32,6 +32,7 @@ import (
 
 const dynamicPluginInitContainerName = "install-dynamic-plugins"
 const DynamicPluginsFile = "dynamic-plugins.yaml"
+const CatalogIndexImageEnvVar = "CATALOG_INDEX_IMAGE"
 
 // PackagesFile is the resolved plugin list for the init container: enabled only, references resolved, mirrors applied
 const PackagesFile = "packages.yaml"
@@ -179,7 +180,7 @@ func (p *DynamicPlugins) addToModel(
 					klog.Warningf("package %q contains '!plugin-path' syntax", plugin.Package)
 				}
 				// Apply mirror transformation to OCI package URLs only
-				plugin.Package = ApplyMirror(plugin.Package, p.model.ExternalConfig.Mirrors)
+				plugin.Package = ApplyMirror(plugin.Package, p.model.ExternalConfig.Mirrors, false)
 
 				p.enabledPlugins = append(p.enabledPlugins, plugin)
 				// Integrity is respected for HTTP and npm packages, ignored for OCI
@@ -227,14 +228,18 @@ func (p *DynamicPlugins) updateAndValidate(backstage api.Backstage, scheme *runt
 		return nil
 	}
 
-	deployment := p.model.getDeployment()
-	if deployment == nil {
-		return fmt.Errorf("backstage deployment not found in model")
-	}
-
 	_, initContainer := p.getInitContainer()
 	if initContainer == nil {
 		return fmt.Errorf("failed to find initContainer named %s", dynamicPluginInitContainerName)
+	}
+
+	// The init container pulls the catalog index itself - it writes catalog entities to a
+	// volume the backstage container reads - so it needs the mirrored reference, not ours.
+	mirrorCatalogIndexImage(initContainer, p.model.ExternalConfig.Mirrors)
+
+	deployment := p.model.getDeployment()
+	if deployment == nil {
+		return fmt.Errorf("backstage deployment not found in model")
 	}
 
 	if p.enabledPluginsCM != nil {
@@ -495,4 +500,24 @@ func MergePluginsData(firstData, secondData string) (string, error) {
 	}
 
 	return string(mergedData), nil
+}
+
+// mirrorCatalogIndexImage rewrites the init container's CATALOG_INDEX_IMAGE through the
+// configured registry mirrors. The value is always an OCI image, so the oci:// scheme is
+// not required for it to be mirrored.
+func mirrorCatalogIndexImage(initContainer *corev1.Container, mirrors *ImageDigestMirrors) {
+	if mirrors == nil {
+		return
+	}
+	for i := range initContainer.Env {
+		env := &initContainer.Env[i]
+		if env.Name != CatalogIndexImageEnvVar || env.Value == "" {
+			continue
+		}
+		if mirrored := ApplyMirror(env.Value, mirrors, true); mirrored != env.Value {
+			klog.V(1).Infof("catalog index image rewritten to mirror: %s -> %s", env.Value, mirrored)
+			env.Value = mirrored
+		}
+		return
+	}
 }

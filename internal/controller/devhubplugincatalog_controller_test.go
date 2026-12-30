@@ -47,7 +47,7 @@ func listAndBuildInputs(r *DevHubPluginCatalogReconciler, ctx context.Context) (
 	}
 	var inputs []catalog.CatalogInput
 	for i := range catalogList.Items {
-		input, err := r.buildCatalogInput(ctx, &catalogList.Items[i])
+		input, err := r.buildCatalogInput(ctx, &catalogList.Items[i], nil)
 		if err != nil {
 			return nil, err
 		}
@@ -395,6 +395,56 @@ func TestApplyConfigMap_EmptyPlugins(t *testing.T) {
 
 func TestConstants(t *testing.T) {
 	assert.Equal(t, "rhdh-default-config", DefaultConfigMapName)
+}
+
+// The catalog index must be rewritten through the same plugin-registry-mirror config
+// the dynamic plugins use, otherwise a disconnected cluster still reaches out to the
+// upstream registry for it.
+func TestBuildCatalogInput_AppliesRegistryMirror(t *testing.T) {
+	mirrors := &model.ImageDigestMirrors{
+		ImageMirrors: []model.ImageDigestMirror{
+			{Source: "quay.io", Mirrors: []string{"mirror.example.com/quay"}},
+			{Source: "quay.io/rhdh", Mirrors: []string{"mirror.example.com/rhdh"}},
+		},
+	}
+
+	for _, tt := range []struct {
+		name     string
+		ref      string
+		mirrors  *model.ImageDigestMirrors
+		expected string
+	}{
+		{
+			name:     "most specific source wins",
+			ref:      "oci://quay.io/rhdh/plugin-catalog-index:2.2",
+			mirrors:  mirrors,
+			expected: "oci://mirror.example.com/rhdh/plugin-catalog-index:2.2",
+		},
+		{
+			name:     "unmatched registry is left alone",
+			ref:      "oci://ghcr.io/other/catalog:1.0",
+			mirrors:  mirrors,
+			expected: "oci://ghcr.io/other/catalog:1.0",
+		},
+		{
+			name:     "no mirror config configured",
+			ref:      "oci://quay.io/rhdh/plugin-catalog-index:2.2",
+			mirrors:  nil,
+			expected: "oci://quay.io/rhdh/plugin-catalog-index:2.2",
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			dhpc := &api.DevHubPluginCatalog{
+				ObjectMeta: metav1.ObjectMeta{Name: "c", Namespace: "rhdh-operator"},
+				Spec:       api.DevHubPluginCatalogSpec{Source: api.CatalogSource{Ref: tt.ref}},
+			}
+			r := setupCatalogTestReconciler(dhpc)
+
+			input, err := r.buildCatalogInput(context.TODO(), dhpc, tt.mirrors)
+			require.NoError(t, err)
+			assert.Equal(t, tt.expected, input.Ref)
+		})
+	}
 }
 
 // A DevHubPluginCatalog outside the operator namespace must not drive a reconcile.

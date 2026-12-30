@@ -4,5 +4,7 @@ metadata:
   name: primary-catalog
 spec:
   source:
-    # Default value, patched with CATALOG_INDEX_IMAGE from Makefile at build time
+    # Default value, patched with CATALOG_INDEX_IMAGE from Makefile at build time.
+    # oci:// is the canonical form for this field. Registry mirroring (the
+    # plugin-registry-mirror ConfigMap) rewrites this ref with or without it.
     ref: oci://quay.io/rhdh/plugin-catalog-index:next
