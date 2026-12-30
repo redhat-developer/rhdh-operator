@@ -62,6 +62,12 @@ func (r *DevHubPluginCatalogReconciler) Reconcile(ctx context.Context, req ctrl.
 	// 2. Resolve registry mirrors once - same config the dynamic plugins use
 	mirrors, err := model.GetMirrorConfig()
 	if err != nil {
+		// Set failure condition on all catalogs
+		for i := range catalogList.Items {
+			dhpc := &catalogList.Items[i]
+			r.setCondition(ctx, dhpc, metav1.ConditionFalse, v1alpha5.ConditionReasonFailed,
+				fmt.Sprintf("failed to read mirror configuration: %v", err))
+		}
 		return ctrl.Result{}, fmt.Errorf("failed to read mirror configuration: %w", err)
 	}
 

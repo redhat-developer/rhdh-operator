@@ -228,11 +228,6 @@ func (p *DynamicPlugins) updateAndValidate(backstage api.Backstage, scheme *runt
 		return nil
 	}
 
-	deployment := p.model.getDeployment()
-	if deployment == nil {
-		return fmt.Errorf("backstage deployment not found in model")
-	}
-
 	_, initContainer := p.getInitContainer()
 	if initContainer == nil {
 		return fmt.Errorf("failed to find initContainer named %s", dynamicPluginInitContainerName)
@@ -241,6 +236,11 @@ func (p *DynamicPlugins) updateAndValidate(backstage api.Backstage, scheme *runt
 	// The init container pulls the catalog index itself - it writes catalog entities to a
 	// volume the backstage container reads - so it needs the mirrored reference, not ours.
 	mirrorCatalogIndexImage(initContainer, p.model.ExternalConfig.Mirrors)
+
+	deployment := p.model.getDeployment()
+	if deployment == nil {
+		return fmt.Errorf("backstage deployment not found in model")
+	}
 
 	if p.enabledPluginsCM != nil {
 
